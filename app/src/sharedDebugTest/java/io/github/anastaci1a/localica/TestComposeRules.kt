@@ -18,6 +18,8 @@ import androidx.test.ext.junit.rules.ActivityScenarioRule
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 
@@ -100,8 +102,9 @@ class EngineAndroidComposeRule<A : ComponentActivity> internal constructor(
 @OptIn(ExperimentalTestApi::class)
 internal fun localicaRunComposeUiTest(
     effectContext: CoroutineContext = EmptyCoroutineContext,
+    testTimeout: Duration = 60.seconds,
     block: ComposeUiTest.() -> Unit
-) = runComposeUiTest(effectContext = queuedEffects(effectContext)) { FixtureTime.nanos = { mainClock.currentTime * 1_000_000 }; block() }
+) = runComposeUiTest(effectContext = queuedEffects(effectContext), testTimeout = testTimeout) { FixtureTime.nanos = { mainClock.currentTime * 1_000_000 }; block() }
 
 /** Production-root regressions keep queued effects without installing EngineRecord or a fixture clock. */
 @OptIn(ExperimentalTestApi::class)
