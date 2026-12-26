@@ -164,7 +164,7 @@ F9: 349.4307 1674.213 949.9443 2307.0142 300.2568 597.8931 2342.5726 701.4819 24
                 if (case == "close") { rest(); motion.show(false) }
                 for (n in 1..30) {
                     h.advance(1.0 / 60)
-                    val frame = flight().apply { fly { motion.slots(home, 22 * s, motionPixelRect(menu), Offset.Zero, s, it) } }; val slots = frame.slots
+                    val frame = flight().apply { fly { motion.slots(home, 22 * s, motionPixelRect(menu), s, it) } }; val slots = frame.slots
                     melts["$case $n"]?.let { assertEquals("$case $n: the melt in dp", it, slots[12] / s, .06f) }
                     if (n in frames) assertMelt("$case $n", slots[12], FloatArray(10) { slots[it / 5 * 6 + it % 5] }, frame, near = true)
                 }

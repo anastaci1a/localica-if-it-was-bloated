@@ -2,7 +2,6 @@ package io.github.anastaci1a.localica.ui.engine
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.*
 import io.github.anastaci1a.localica.ui.spec.*
@@ -42,7 +41,7 @@ internal val LocalPopupKind = staticCompositionLocalOf { PopupKind.Legacy }
     /** Detached Pages and anchorless dialogs fade their layer late in the same phase, following v0.33's perceived fade:
      * opaque above .85, visibly fading through the middle, and gone below .05. */
     val detachedOpacity=Curve.window(.05f,.85f)
-    val homeWeight=if(fluid) Curve.constant(0f) else Curve.constant(1f)+Curve.window(0f,.5f).scaled(-1f)
+    val homeWeight=Curve.constant(1f)+Curve.window(0f,.5f).scaled(-1f)
     val face=Curve.linear(1f,if(fluid) 0f else 1f-1f/.55f)
     /** A [plain] icon has no glass to blur into a flight, so it is gone earlier. */
     fun faceOpacity(p: Float, plain: Boolean) = (if (fluid && plain) (1f - p) / requireNotNull(model.fluid).opacityKnee else face.at(p)).coerceIn(0f, 1f)
@@ -56,16 +55,16 @@ internal val LocalPopupKind = staticCompositionLocalOf { PopupKind.Legacy }
     private var rectangle by mutableStateOf<MotionRect?>(null)
     /** The surface's layout rectangle. Under Fluid it is the menu's envelope from placement to disposal: [slots] fly in and around it. */
     val bounds: MotionRectView? get() = rectangle
-    /** Writes the flight's two bodies and their melt at this frame, in pixels from the corner of the placed [menu]; [home] and [origin] share one space. */
-    fun slots(home: Rect, corner: Float, menu: MotionPixelRect, origin: Offset, density: Float, out: FloatArray) {
+    /** Writes the flight's two bodies and their melt at this frame, in pixels from the corner of the placed [menu]; [home] is in the same space. */
+    fun slots(home: Rect, corner: Float, menu: MotionPixelRect, density: Float, out: FloatArray) {
         val fly = expansion.companions
-        requireNotNull(model.fluid).slots(home, corner, menu, origin, density, geometryCurve.at(expansion.phase.value()),
+        requireNotNull(model.fluid).slots(home, corner, menu, density, geometryCurve.at(expansion.phase.value()),
             fly[0].value(), fly[1].value(), fly[4].value(), out)
         out[12] = fly[2].value() * density
     }
     /** The intent: what [show] last asked for. Foreground semantics follow it, so Hide releases them at its event. */
     var shown by mutableStateOf(false); private set
-    val openAtRest get() = expansion.retirementReady && expansion.boundedProgress(popupCurve) == 1f
+    val openAtRest get() = expansion.expanded && expansion.retirementReady
     val moving get() = if (shown) expansion.boundedProgress(popupCurve) != 1f else !expansion.retirementReady
     private var holding = false
     private var openingEnvelope: Rect? = null
@@ -109,12 +108,12 @@ internal val LocalPopupKind = staticCompositionLocalOf { PopupKind.Legacy }
 }
 
 /** #1083: a Fluid flight's two drawn bodies at [g], in pixels from [menu]'s corner. Slot 0 brings the menu out of a square on its trigger,
- * slot 1 takes the trigger to a droplet in the menu. [home] shares [menu]'s space once [origin] is taken off; the laws round in dp. */
-internal fun FluidMotion.slots(home: Rect, homeCorner: Float, menu: MotionPixelRect, origin: Offset, density: Float,
+ * slot 1 takes the trigger to a droplet in the menu. [home] shares [menu]'s space; the laws round in dp. */
+internal fun FluidMotion.slots(home: Rect, homeCorner: Float, menu: MotionPixelRect, density: Float,
     g: Float, kick: Float, companion: Float, lane: Float, out: FloatArray) {
     val w = menu.width / density; val h = menu.height / density; val left = menu.left / density; val top = menu.top / density
     val homeW = home.width / density; val homeH = home.height / density
-    val x = (home.left - origin.x) / density; val y = (home.top - origin.y) / density
+    val x = home.left / density; val y = home.top / density
     val midX = x + homeW / 2; val midY = y + homeH / 2; val ds = min(homeW, homeH)
     fun to(start: Float, end: Float) = start * (1f - g) + end * g
     // On this grid edge + corner is exact. Off it a path reads back unequal corners, and the GPU draws those with a softer edge than the menu at rest.

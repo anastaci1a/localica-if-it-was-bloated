@@ -1132,8 +1132,8 @@ class GlassMorphTest {
 
     /** The trigger lies over the menu's bottom right. The menu is one row, two-coloured down to 140 dp and empty below it, where the face shows, which is
      * two-coloured from side to side. Places are in dp from the menu's corner. */
-    private fun colouredFlight() = MenuFlight(compose).apply {
-        show({ Modifier.offset(200.dp, 560.dp).size(120.dp, 44.dp).clickable { opens++; open = true } }, {
+    private fun colouredFlight(lift: () -> GlassLift? = { null }) = MenuFlight(compose).apply {
+        show({ SideEffect { anchor.presentation = lift }; Modifier.offset(200.dp, 560.dp).size(120.dp, 44.dp).clickable { opens++; open = true } }, {
             Row(Modifier.fillMaxSize().clickable { faces++ }) { for (colour in listOf(Color.Red, Color.Blue)) Box(Modifier.weight(1f).fillMaxHeight().background(colour)) }
         }) { Column(Modifier.size(250.dp, 222.dp).clickable { rows++ }) { Box(Modifier.size(250.dp, 112.dp).background(Color.Red)); Box(Modifier.size(250.dp, 20.dp).background(Color.Blue)) } }
     }
@@ -1227,6 +1227,94 @@ class GlassMorphTest {
             var steps = 0
             while (opened() < .9f) { step(); assertTrue("Close, $name: the menu stays closed", steps++ < 300) }
             assertEquals("Close, $name: opens, dismissals and rows pressed", Triple(1, 0, 0), Triple(opens, dismissals, rows))
+        }
+    } }
+
+    /** The steps of the popup's state that [flight] takes, without the rebinding of its source. */
+    private fun steps(flight: (MutableList<String>) -> Unit) {
+        val steps = mutableListOf<String>()
+        glassDrawProbe = { if (it is GlassTransitionReceipt && it.event != "Rebind") steps += it.event }
+        try { flight(steps) } finally { glassDrawProbe = null; compose.mainClock.autoAdvance = true }
+    }
+    private fun MenuFlight.stepUntil(takeover: PopupTakeover) {
+        var steps = 0
+        while (compose.runOnUiThread { anchor.takeover } != takeover) { step(); assertTrue("The menu never reaches $takeover", steps++ < 300) }
+    }
+
+    /** #1109: a turn draws the picture that it found, and each frame after it, to rest, has a body, a hidden trigger and content of its phase's opacity. */
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 28)
+    @Test fun aFluidFlightKeepsItsLayersThroughEveryTurn() = steps { steps ->
+        var lift by mutableStateOf<GlassLift?>(null)
+        colouredFlight { lift }.apply { for (mode in GlassRendererMode.entries) for (turns in listOf(listOf(3), listOf(3, 3), listOf(9), listOf(6, 6, 6), listOf(9, 3, 3), listOf(90, 6, 6), listOf(90, 3, 3))) {
+            compose.runOnUiThread { lift = null }
+            admit(mode, FluidPopupMotion)
+            // The trigger grows and moves up by 40 dp once the menu has it, as a selected item does.
+            compose.runOnUiThread { steps.clear(); lift = GlassLift(1.25f, anchor.bounds.center + at(0f, 160f)) }
+            var frame = 0; var drawn = 0; var seen = 0; var phase = -1f
+            sampled = { drawn++ }
+            fun layers(turned: Boolean = false) = capture().also { image ->
+                val name = "$mode, turns after $turns, frame $frame" + if (turned) ", just turned" else ""
+                assertEquals("$name: who shows the trigger", PopupTakeover.InWindow to true, compose.runOnUiThread { anchor.takeover to anchor.hidden })
+                // Glass over a full scene is opaque inside its outline. Without it the rows and the face reach at most 246 between them from frame 1 to frame 9 of an opening, but near rest the rows alone do.
+                val body = image.buffer.maxOf { it ushr 24 }
+                assertTrue("$name: no glass, the most opaque pixel has $body, $drawn lens draws, ${drawn - seen} of them since the last picture", body > 250)
+                // A lens reads the phase in its draw, so a frame that moves the flight draws it again. A turn moves nothing.
+                if (mode == GlassRendererMode.Normal && android.os.Build.VERSION.SDK_INT >= 33 && opened() != phase) assertTrue("$name: the lens of an earlier frame", drawn > seen)
+                // Red in the rows and in the face, each at its own opacity: neither is missing, and nothing is drawn twice.
+                seen = drawn; phase = opened(); val rows = phase.coerceIn(0f, 1f); val face = 1f - rows
+                val red = image.buffer.maxOf { ((it shr 16 and 255) - (it and 255)) * (it ushr 24) } / 65025f
+                if (mode == GlassRendererMode.FlatNone) assertTrue("$name: red $red at $rows", red in max(rows, face) - .05f..rows + face * face + .05f)
+            }
+            var last: PixelMap? = null
+            for (frames in turns) {
+                repeat(frames) { step(); frame++; if (frames < 90) last = layers() }
+                val moves = channels() > 0
+                // No time passes for the flight.
+                compose.runOnUiThread { open = !open }; compose.mainClock.advanceTimeByFrame(); compose.waitForIdle()
+                val turned = layers(turned = true)
+                // A menu at rest draws the stock surface, which the first frame of a flight equals only to the eye.
+                if (moves) difference(requireNotNull(last), turned, 2).let { (largest, count) -> assertEquals("$mode, turns after $turns: the turn at frame $frame changes pixels by up to $largest levels", 0, count) }
+                last = turned
+            }
+            // Every frame until the menu gives its trigger back, not only the first ones after the turn. Turned back, it rests open, and with its glass (#1144).
+            while (if (turns.size % 2 == 0) channels() > 0 else compose.runOnUiThread { anchor.takeover } == PopupTakeover.InWindow) { layers(); step(); assertTrue("$mode, turns after $turns: the menu never rests", frame++ < 400) }
+            if (turns.size % 2 == 0) { assertTrue("$mode, turns after $turns: no glass at rest, open ${opened()}", opened() > .999f && capture().buffer.maxOf { it ushr 24 } > 250); continue }
+            stepUntil(PopupTakeover.Closed); assertEquals("$mode, turns after $turns: the way home", listOf("AtHome", "Returned") to false, steps.toList() to compose.runOnUiThread { anchor.hidden })
+        } }
+    }
+
+    /** The scene behind a menu holds its trigger again as soon as the trigger shows. The menu's glass then samples what lies behind the trigger, or draws
+     * nothing over a trigger without a backdrop of its own, to which a dialog lends the scene. */
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 33)
+    @Test fun aFluidMenusGlassNeverRepeatsTheTriggerItGaveBack() { colouredFlight().apply {
+        val draws = mutableListOf<Triple<PopupTakeover, Boolean, Float>>()
+        sampled = { draws += Triple(anchor.takeover, anchor.hidden, it.weight) }
+        // The dialog comes last: it is hosted outside the page that the next popup replaces.
+        try { for (trigger in listOf("plain", "contextual", "without a backdrop", "without a backdrop, of a dialog")) {
+            role = if (trigger == "contextual") TriggerRole.Contextual else TriggerRole.Surface
+            backed = "without" !in trigger; dialog = "dialog" in trigger; draws.clear()
+            admit(GlassRendererMode.Normal, FluidPopupMotion, 6)
+            for (end in listOf(PopupTakeover.Restoring, PopupTakeover.Closed)) {
+                compose.runOnUiThread { open = false }; stepUntil(end)
+                if (end == PopupTakeover.Restoring) { compose.runOnUiThread { open = true }; repeat(6) { step() } }
+            }
+            assertTrue("$trigger: the flight has no glass", draws.any { it.second })
+            assertEquals("$trigger: glass over a trigger that shows: $draws", backed, draws.any { it.first == PopupTakeover.Restoring })
+            for ((takeover, hidden, weight) in draws) assertEquals("$trigger, $takeover: the share of the scene behind the trigger", if (hidden) 0f else 1f, weight, 0f)
+        } } finally { compose.mainClock.autoAdvance = true }
+    } }
+
+    /** #858: a menu opened again in its last frame at home and closed before its window has it gives its trigger back as any other does. */
+    @Test fun aMenuTakenBackAtHomeAndClosedAtOnceRestoresItsTrigger() = steps { steps -> colouredFlight().apply {
+        for (mode in GlassRendererMode.entries) {
+            admit(mode, StockPopupMotion); while (channels() > 0) step()
+            compose.runOnUiThread { steps.clear(); open = false }; stepUntil(PopupTakeover.Restoring)
+            // No window draws between the two turns, so the menu's window never takes its shadow.
+            compose.runOnUiThread { for (way in listOf(true, false)) { open = way; repeat(3) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); compose.mainClock.advanceTimeByFrame()
+            } } }
+            stepUntil(PopupTakeover.Closed)
+            assertEquals("$mode: the way home", listOf("AtHome", "Show", "AtHome", "Returned"), steps.toList())
         }
     } }
 

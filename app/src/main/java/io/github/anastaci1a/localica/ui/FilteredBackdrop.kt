@@ -65,7 +65,7 @@ internal fun FilteredBackdrop(modifier: Modifier, source: FrostedBackdrop, locat
         // and returning before drawLayer otherwise installs no dependency.
         if (!source.recorded || source.layer.isReleased || source.layer.size.width <= 0) return@Canvas
         if (size.width <= 0f || size.height <= 0f) return@Canvas
-        val blend = if (homeSource != null) homeWeight().coerceIn(0f, 1f) else 0f
+        val blend = homeWeight().coerceIn(0f, 1f)
         // A requested home is not interchangeable with the primary during an
         // epoch handoff. Observe readiness here so its first current record can
         // invalidate this draw, rather than silently changing the requested mix.

@@ -166,6 +166,8 @@ def expected_for(root, api):
         'GlassMorphTest': [
             ('aFluidMenuLeavesItsTriggerInOneStepAndRestsAsStock', 28),
             ('aFluidFlightCutsItsContentSharplyAndBlursItOnlyInGlass', 28),
+            ('aFluidFlightKeepsItsLayersThroughEveryTurn', 28),
+            ('aFluidMenusGlassNeverRepeatsTheTriggerItGaveBack', 33),
         ],
         'GlassOpticsTest': [
             ('changingDepthBendsARecordedGridAndKeepsTheOutsideUntouched', 33),

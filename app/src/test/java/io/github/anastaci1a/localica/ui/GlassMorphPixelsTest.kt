@@ -1,6 +1,5 @@
 package io.github.anastaci1a.localica.ui
 
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import io.github.anastaci1a.localica.navigation.InterfaceSettings
 import io.github.anastaci1a.localica.ui.engine.*
@@ -74,7 +73,7 @@ class GlassMorphPixelsTest {
             while (h.clock.activeCount > 0) h.advance(1.0 / 60)
             assertTrue(motion.expansion.acknowledgeNativeGate(motion.expansion.nativeGeneration)); repeat(3) { h.advance(1.0 / 60) }
             var looks = 0f
-            fun frames() { for (i in 0 until 10_000) { motion.slots(home, 66f, pixels, Offset.Zero, 3f, out); val g = i / 10_000f
+            fun frames() { for (i in 0 until 10_000) { motion.slots(home, 66f, pixels, 3f, out); val g = i / 10_000f
                 looks += motion.crossBlur(g) + motion.faceOpacity(g, false) + motion.faceOpacity(g, true) + motion.zoom(300f) + motion.lens() } }
             frames(); allocated(); val before = allocated(); frames(); val bytes = allocated() - before
             assertTrue("the flight never started", out[2] - out[0] > 0f && out[5] < 1f && looks > 0f)

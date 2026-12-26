@@ -123,6 +123,13 @@ class CompositorRegistryTest {
         assertTrue(popup.expansion.acknowledgeNativeGate(closingGeneration))
         assertFalse(node.currentFieldRequest(returned))
         assertEquals(true,popup.expansion.nativeOpening)
+        // Closed again before the window admits it: the opening gate is still held, and the field goes home through it.
+        popup.show(false)
+        assertEquals(true,popup.expansion.nativeOpening); assertTrue(popup.expansion.awaitingNativeGate)
+        val withdrawn=node.requestOwnedField(home)
+        requireNotNull(node.fieldSubmission(home))()
+        assertTrue(withdrawn.submitted); assertTrue(node.currentFieldRequest(withdrawn))
+        assertTrue(popup.expansion.acknowledgeNativeGate(popup.expansion.nativeGeneration)); assertTrue(popup.expansion.retirementReady)
         node.dispose(); popup.dispose()
     }
 

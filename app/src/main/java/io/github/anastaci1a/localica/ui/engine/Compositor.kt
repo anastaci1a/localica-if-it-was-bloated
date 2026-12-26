@@ -59,14 +59,14 @@ internal class OwnedFieldRequest(val plane: ShadowPlane,val sourceGeneration: Lo
     internal fun requestOwnedField(plane: ShadowPlane): OwnedFieldRequest {
         clock.checkMutation()
         val expansion=following?.expansion
-        // A reopened logical target can still be waiting on the held closing native gate.
-        check(owns(plane) && plane===sourceReturnPlane && (expansion==null || expansion.nativeOpening==false))
+        // The logical target can turn while either native gate is held; the gate itself, not its direction, owns the return.
+        check(owns(plane) && plane===sourceReturnPlane && (expansion==null || expansion.nativeOpening!=null))
         return OwnedFieldRequest(plane,sourceGeneration,expansion,expansion?.nativeGeneration).also { fieldRequest=it; plane.requestDraw() }
     }
     internal fun currentFieldRequest(request: OwnedFieldRequest): Boolean = fieldRequest===request && !sourceReleased &&
         sourceGeneration==request.sourceGeneration && sourceReturnPlane===request.plane && owns(request.plane) &&
         following?.expansion===request.expansion && request.expansion?.nativeGeneration==request.nativeGeneration &&
-        (request.expansion==null || request.expansion.nativeOpening==false)
+        (request.expansion==null || request.expansion.nativeOpening!=null)
     /** Called only after this host actually draws the nonempty owned field. No snapshot writes in draw. */
     internal fun fieldSubmission(plane: ShadowPlane): (()->Unit)? {
         val request=fieldRequest?.takeIf { it.plane===plane && currentFieldRequest(it) && !it.submitted } ?: return null

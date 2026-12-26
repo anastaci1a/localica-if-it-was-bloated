@@ -647,7 +647,7 @@ internal fun GlassMorphPopup(visible: Boolean, anchor: GlassAnchor, onDismiss: (
                     popupFlight.expanded && popupFlight.modalPresent && modalWindow != null && modalWindow === popupFlight.window) {
                     // A reopen reclaimed this window at its return gate (#858). Pass the gate
                     // without restoring the trigger; the reversed expansion then admits it again.
-                } else if (motion.expansion.nativeOpening == false) {
+                } else if (motion.expansion.nativeOpening == false || popupFlight.modalPresent) {
                     modalWindow?.glassInput(false)
                     gestures.deactivate()
                     continuousOrigin?.beginOriginProof(generation)
@@ -725,7 +725,9 @@ internal fun GlassMorphPopup(visible: Boolean, anchor: GlassAnchor, onDismiss: (
     val homeSampleReady = flatGlass() || (departingSource?.recorded == true &&
         (android.os.Build.VERSION.SDK_INT >= 33 || departingSource.fallback != null))
     val samplingSource = departingSource.takeIf { homeSampleReady } ?: currentSource
-    val homeSource = if (retired(anchor.source)) currentSource else anchor.source
+    // A trigger's own backdrop leaves it out. The scene, which a dialog lends a trigger without one, holds it whenever it shows, so no flight samples that at home.
+    val homeSource = departingSource.takeIf { homeSampleReady } ?: if (retired(anchor.source)) currentSource.takeUnless { motion.fluid }
+        else anchor.source.takeUnless { motion.fluid && it === ambientSource }
     val flightLayer = rememberGraphicsLayer()
     DisposableEffect(popupHome, popupFlight, flightLayer) {
         popupFlight.layer = flightLayer
@@ -901,9 +903,9 @@ internal fun GlassMorphPopup(visible: Boolean, anchor: GlassAnchor, onDismiss: (
                 val maxHeight = ((if (placement == GlassPlacement.Search) minOf(availableHeight, if (imeHeight > 0 || childPanels.intValue > 0) searchHeightLimit
                         else (searchHeightLimit.toLong() * 120 / 100).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
                     else availableHeight) - margin * 2).roundToInt().coerceAtLeast(1)
-                // Closing follows the restored trigger. Opening keeps the pre-collapse location.
+                // A flight and every close follow the trigger where it is. Stock opening keeps the pre-collapse location.
                 val livePreparedOrigin = continuousOrigin != null
-                fun start() = (if (visible && !livePreparedOrigin) origin else returningHome ?: anchor.presentedBounds).translate(-windowOrigin)
+                fun start() = (if (visible && !livePreparedOrigin && !motion.fluid) origin else returningHome ?: anchor.presentedBounds).translate(-windowOrigin)
                 val detached = page || (origin == Rect.Zero && anchor.bounds == Rect.Zero)
                 fun startWidth() = start().width.takeIf { it > 0f } ?: targetWidth.toFloat()
                 fun startHeight() = start().height.takeIf { it > 0f } ?: with(density) { CompactControlSize.toPx() }
@@ -936,17 +938,16 @@ internal fun GlassMorphPopup(visible: Boolean, anchor: GlassAnchor, onDismiss: (
                     // shadow's layer-free placement on legacy Android.
                     val panelBounds = remember { arrayOfNulls<MotionPixelRect>(1) }
                     val writeSlots by rememberUpdatedState<(FloatArray) -> Unit> { out ->
-                        val home = if (visible && !livePreparedOrigin) origin else returningHome ?: anchor.presentedBounds
                         val corner = anchor.cornerRadius
-                        panelBounds[0]?.let { motion.slots(home, if (corner == null) home.height / 2f else corner.value * density.density * anchor.presentedScale,
-                            it, windowOrigin, density.density, out) }
+                        panelBounds[0]?.let { motion.slots(start(), if (corner == null) start().height / 2f else corner.value * density.density * anchor.presentedScale,
+                            it, density.density, out) }
                     }
                     val flight = remember(motion) { GlassSilhouette({ writeSlots(it) }) { GlassSilhouetteGeometry(emptyList()) } }
-                    // At rest every consumer below is the stock one.
-                    val flying by remember(motion, detached) { derivedStateOf { motion.fluid && !detached && !motion.openAtRest } }
+                    fun inFlight() = motion.fluid && !detached && !motion.openAtRest // At rest every consumer below is the stock one.
+                    val flying by remember(motion, detached) { derivedStateOf { inFlight() } } // For composition and placement (#1144): a derived state computed in a layer's block runs the other layers' blocks into the one scope Compose lends them all.
                     // The flight's one picture and, inside it, the trigger's face.
                     val layers = if (motion.fluid && !flat && android.os.Build.VERSION.SDK_INT >= 31) listOf(rememberGlassLayer(), rememberGlassLayer()) else null
-                    val reversal by rememberUpdatedState { down: Boolean -> dismissNow.takeIf { motion.shown && admittedDraw && (flying || !down) } }
+                    val reversal by rememberUpdatedState { down: Boolean -> dismissNow.takeIf { motion.shown && admittedDraw && (inFlight() || !down) } }
                     Layout(modifier = measureModifier.glassShadowOffset {
                         val pixels = panelBounds[0]
                         androidx.compose.ui.unit.IntOffset(pixels?.left ?: 0, pixels?.top ?: 0)
@@ -972,7 +973,7 @@ internal fun GlassMorphPopup(visible: Boolean, anchor: GlassAnchor, onDismiss: (
                     }.onPlaced { wellCoordinates[0] = it; windowPlane.layout=it }.drawWithContent {
                         if (!hasViewport) return@drawWithContent
                         material.materialCorner=radius().toPx()
-                        val outline = if (flying) flight.frame(size) else null
+                        val outline = if (inFlight()) flight.frame(size) else null
                         // Match the trigger's draw-space deformation. A layout-layer
                         // scale changes global sampling coordinates, causing a small
                         // optical jump when the same body returns to its trigger.
@@ -1038,7 +1039,7 @@ internal fun GlassMorphPopup(visible: Boolean, anchor: GlassAnchor, onDismiss: (
                             }
                         }
                     }
-                        .graphicsLayer { if (!flying) { shape=RoundedCornerShape(radius()); clip=true } }.glassPopupHome(childHome)
+                        .graphicsLayer { if (!inFlight()) { shape=RoundedCornerShape(radius()); clip=true } }.glassPopupHome(childHome)
                         .recordFrostedBackdrop(completePanel, displayBacking = !flying).testTag("glass-morph-surface")
                         .flightPress(flight) { reversal(it) }
                         .pointerInput(Unit) { detectTapGestures { } }, content = {
@@ -1048,11 +1049,10 @@ internal fun GlassMorphPopup(visible: Boolean, anchor: GlassAnchor, onDismiss: (
                             if (page) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
                             else GlassPanelTheme(panelMix) {
                                 LiquidGlassSurface(Modifier.fillMaxSize(), source = samplingSource,
-                                    // Both optical inputs must exclude the inline modal; an ancestor
-                                    // trigger source can now contain this very recording.
-                                    homeSource = if (departingSource != null && homeSampleReady) samplingSource else homeSource, homeWeight = { motion.homeWeight.at(phase()) },
-                                    homeBounds = { if (visible && !livePreparedOrigin) origin else returningHome ?: anchor.presentedBounds },
-                                    homeFootprint = if (!basis.measured) null else ({
+                                    homeSource = homeSource, homeWeight = { if (motion.fluid) { if (popupFlight.expanded || !anchor.triggerMounted) 0f else 1f }
+                                        else if (homeSource == null) 0f else motion.homeWeight.at(phase()) },
+                                    homeBounds = if (motion.fluid) null else ({ if (visible && !livePreparedOrigin) origin else returningHome ?: anchor.presentedBounds }),
+                                    homeFootprint = if (motion.fluid || !basis.measured) null else ({
                                         if (returningInline) returningFootprint
                                         else if (visible && !livePreparedOrigin) basis.footprint
                                         else if (anchor.samplingLocation.coordinates?.isAttached == true) anchor.samplingFootprint()
@@ -1071,7 +1071,7 @@ internal fun GlassMorphPopup(visible: Boolean, anchor: GlassAnchor, onDismiss: (
                                     })
                             }
                         }
-                        SurfaceLayer(Modifier.flightSlot(motion, flight, 0, panelBounds, layers, { flying }, { if (page) 1f else motion.foreground.at(phase()) }) { motion.crossBlur(phase()) }
+                        SurfaceLayer(Modifier.flightSlot(motion, flight, 0, panelBounds, layers, { inFlight() }, { if (page) 1f else motion.foreground.at(phase()) }) { motion.crossBlur(phase()) }
                             .onPlaced { sharedContent?.destination(it) }
                             .then(contentModifier)
                             .then(if (!motion.shown || !foregroundReady) Modifier.clearAndSetSemantics { }.pointerInput(Unit) {
@@ -1090,7 +1090,7 @@ internal fun GlassMorphPopup(visible: Boolean, anchor: GlassAnchor, onDismiss: (
                                 GlassPanelTheme(panelMix, content)
                             }
                         }
-                        SurfaceLayer(Modifier.flightSlot(motion, flight, 1, panelBounds, layers, { flying }, { motion.faceOpacity(phase(), anchor.quiet) }) { if (anchor.quiet) 0f else motion.crossBlur(1f - phase()) }
+                        SurfaceLayer(Modifier.flightSlot(motion, flight, 1, panelBounds, layers, { inFlight() }, { motion.faceOpacity(phase(), anchor.quiet) }) { if (anchor.quiet) 0f else motion.crossBlur(1f - phase()) }
                             .clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
                             CompositionLocalProvider(LocalContentColor provides (anchor.ink.takeIf { it != Color.Unspecified }
                                 ?: lerp(Color(0xFF202124), Color.White, panelMix))) { anchor.face?.invoke() }
@@ -1115,9 +1115,10 @@ internal fun GlassMorphPopup(visible: Boolean, anchor: GlassAnchor, onDismiss: (
                             minHeight = fixedHeight ?: if (page) contentMaxHeight else 0, maxHeight = fixedHeight ?: contentMaxHeight))
                         if (viewportSized) viewportTargetHeight = foreground.height else targetHeight = foreground.height
                         val placedHeight = foreground.height
-                        val rightAligned = start().center.x > availableWidth / 2f
+                        val from = if (visible && !livePreparedOrigin) origin.translate(-windowOrigin) else start()
+                        val rightAligned = from.center.x > availableWidth / 2f
                         val x = if (placement == GlassPlacement.Menu)
-                            (if (anchor.contextual) start().center.x - targetWidth / 2f else if (rightAligned) start().right - targetWidth else start().left).coerceIn(margin, (availableWidth - targetWidth - margin).coerceAtLeast(margin))
+                            (if (anchor.contextual) from.center.x - targetWidth / 2f else if (rightAligned) from.right - targetWidth else from.left).coerceIn(margin, (availableWidth - targetWidth - margin).coerceAtLeast(margin))
                             else (availableWidth - targetWidth) / 2f
                         val y = when (placement) {
                             GlassPlacement.Search -> if (imeHeight > 0)
@@ -1126,9 +1127,9 @@ internal fun GlassMorphPopup(visible: Boolean, anchor: GlassAnchor, onDismiss: (
                             GlassPlacement.Center -> (viewportHeight - placedHeight) / 2f
                             GlassPlacement.Sheet -> (viewportHeight - placedHeight - margin).coerceAtLeast(margin)
                             GlassPlacement.Page -> 0f
-                            GlassPlacement.Menu -> (if (anchor.contextual) minOf(start().top,
+                            GlassPlacement.Menu -> (if (anchor.contextual) minOf(from.top,
                                 (anchor.bottomLimit.takeIf { it.isFinite() }?.minus(windowOrigin.y) ?: (availableHeight - anchor.bottomClearance)) - placedHeight)
-                                else if (start().center.y > viewportHeight / 2f) start().bottom - placedHeight else start().top)
+                                else if (from.center.y > viewportHeight / 2f) from.bottom - placedHeight else from.top)
                                 .coerceIn(margin, (viewportHeight - placedHeight).toFloat().coerceAtLeast(margin))
                         }
                         val envelope = if (placement == GlassPlacement.Search) searchPanelTarget(windowOrigin,

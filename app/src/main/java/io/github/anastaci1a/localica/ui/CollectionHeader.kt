@@ -1,7 +1,7 @@
 package io.github.anastaci1a.localica.ui
 
 import io.github.anastaci1a.localica.ui.components.TriggerRole
-
+import io.github.anastaci1a.localica.ui.components.revealAlpha
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -204,13 +204,14 @@ internal fun CollectionBackground(visual: PlayerVisual, grid: LazyGridState, sou
 internal fun BoxScope.CollectionToolbar(grid: LazyGridState, width: Int, title: String, anchor: GlassAnchor,
     onBack: () -> Unit, onOptions: (Boolean) -> Unit, backdropScene: BrowseBackdropScene? = null,
     pinchHeader: CollectionPinchHeader? = null, onBackBottom: (Float) -> Unit = {}, menu: @Composable () -> Unit) {
-    val fade = remember(grid, width, pinchHeader) { derivedStateOf {
+    val fadeNow = remember(grid, width, pinchHeader) { {
         val header = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "browser-notice" }
         val presentedTop = pinchHeader?.presentedTop()
         val cover = width.toFloat().coerceAtLeast(1f)
         if (presentedTop == null && header == null && grid.firstVisibleItemIndex > 0) 1f
         else ((-(presentedTop ?: header?.offset?.y?.toFloat() ?: 0f) - cover * .65f) / (cover * .35f)).coerceIn(0f, 1f)
     } }
+    val fade = remember(fadeNow) { derivedStateOf(fadeNow) } // Not for the title's layer: a layer's block may not compute a derived state (#1144).
     val titled by remember(fade) { derivedStateOf { fade.value >= .1f } }
     val surface = MaterialTheme.colorScheme.surface
     val gradient = if (backdropScene != null) rememberBrowseBackdropLayer(backdropScene) else null
@@ -224,7 +225,7 @@ internal fun BoxScope.CollectionToolbar(grid: LazyGridState, width: Int, title: 
         Box(Modifier.onGloballyPositioned { onBackBottom(it.positionInRoot().y + it.size.height) }) {
             ActionIcon(AppIcon.ActionChevronLeft, "Back", onClick = onBack)
         }
-        Text(title, Modifier.weight(1f).graphicsLayer { alpha = fade.value }
+        Text(title, Modifier.weight(1f).revealAlpha(fadeNow)
             .then(if (!titled) Modifier.clearAndSetSemantics {} else Modifier), maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
         PopupActionPill(anchor, modifier = Modifier.height(CompactControlSize), role = TriggerRole.BrowseOptions,

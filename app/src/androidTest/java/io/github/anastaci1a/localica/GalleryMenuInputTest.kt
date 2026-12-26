@@ -152,6 +152,10 @@ internal class MenuFlight(private val rule: androidx.compose.ui.test.junit4.Comp
     lateinit var home: View; lateinit var popup: View; lateinit var dismiss: () -> Unit
     var windows = 0; var geometry = 0; var dismissals = 0; var rows = 0; var faces = 0; var opens = 0
     var open by mutableStateOf(false)
+    /** The home samples of the popup's glass, one a draw. */
+    var sampled: ((HomeBackdropSamplingFrame) -> Unit)? = null
+    /** The next popup's trigger: its role, whether it has a backdrop of its own, and whether it is no surface and opens a dialog. */
+    var role: TriggerRole<Nothing, Nothing> = TriggerRole.Surface; var backed = true; var dialog = false
     private var case by mutableStateOf(Triple(GlassRendererMode.FlatNone, FluidPopupMotion, 0))
     fun show(trigger: @Composable BoxScope.() -> Modifier, face: (@Composable () -> Unit)? = null, menu: @Composable () -> Unit) = rule.setContent { EngineTheme { key(case) {
         val (mode, motion) = case
@@ -163,12 +167,17 @@ internal class MenuFlight(private val rule: androidx.compose.ui.test.junit4.Comp
         CompositionLocalProvider(LocalClockOwner provides owned.clock, LocalUiClock provides owned.clock, LocalUiSpec provides spec,
             LocalEngineContext provides EngineContext(1f / 60, 1000f, MotionAccess.Standard), LocalGlassRendererRuntime provides remember { GlassRendererRuntime(mode) },
             LocalGlassMorphWorkObserver provides { kind, _, _ -> if (kind == "dialog") windows++ else geometry++ }) {
-            anchor = rememberGlassAnchor(); page = rememberFrostedBackdrop(Unit)
+            anchor = rememberGlassAnchor(role = role); page = rememberFrostedBackdrop(Unit)
             Box(Modifier.fillMaxSize()) {
                 Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(page)) { drawRect(Brush.verticalGradient(listOf(Color.Green, Color.Blue))) }
-                CompositionLocalProvider(LocalFrostedBackdrop provides page) {
-                    LiquidGlassSurface(trigger().glassAnchor(anchor, face = face).testTag("flight-trigger")) { }
-                    GlassMenu(open, anchor, { dismissals++; open = false }) { popup = LocalView.current; dismiss = requireNotNull(LocalPopupDismiss.current); menu() }
+                CompositionLocalProvider(LocalFrostedBackdrop provides page.takeIf { backed }, LocalModalBackdrop provides page.takeUnless { backed }) {
+                    val at = trigger().glassAnchor(anchor, face = face).testTag("flight-trigger")
+                    if (dialog) Box(at) else LiquidGlassSurface(at) { }
+                    CompositionLocalProvider(LocalHomeBackdropSamplingObserver provides { sampled?.invoke(it) }) {
+                        val content = @Composable { popup = LocalView.current; dismiss = requireNotNull(LocalPopupDismiss.current); menu() }
+                        if (!dialog) GlassMenu(open, anchor, { dismissals++; open = false }) { content() }
+                        else if (open) CompositionLocalProvider(LocalGlassOrigin provides anchor) { GlassDialog({ dismissals++; open = false }, GlassPlacement.Menu, content = content) }
+                    }
                 }
             }
         }

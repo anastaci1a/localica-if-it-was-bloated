@@ -9971,28 +9971,6 @@
     <issue
         id="RawPresentationTransform"
         message="Bind presentation through Modifier.surface"
-        errorLine1="        Text(title, Modifier.weight(1f).graphicsLayer { alpha = fade.value }"
-        errorLine2="                                        ~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/io/github/anastaci1a/localica/ui/CollectionHeader.kt"
-            line="229"
-            column="41"/>
-    </issue>
-
-    <issue
-        id="RawPresentationTransform"
-        message="Bind presentation through Modifier.surface"
-        errorLine1="        Text(title, Modifier.weight(1f).graphicsLayer { alpha = fade.value }"
-        errorLine2="                                                        ~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/io/github/anastaci1a/localica/ui/CollectionHeader.kt"
-            line="229"
-            column="57"/>
-    </issue>
-
-    <issue
-        id="RawPresentationTransform"
-        message="Bind presentation through Modifier.surface"
         errorLine1="        .graphicsLayer {"
         errorLine2="         ~~~~~~~~~~~~~">
         <location
