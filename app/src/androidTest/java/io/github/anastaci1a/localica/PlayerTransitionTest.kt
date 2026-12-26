@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
 import io.github.anastaci1a.localica.localicaComposeRule as createComposeRule
 import io.github.anastaci1a.localica.navigation.InterfaceSettings
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.navigation.ArtworkLayout
 import io.github.anastaci1a.localica.playback.PlaybackState
 import io.github.anastaci1a.localica.ui.*
@@ -197,15 +196,14 @@ class PlayerTransitionTest {
         lateinit var scope: CoroutineScope
         lateinit var backdrop: FrostedBackdrop
         compose.setContent { LocalicaTheme {
-            // Isolate outline coverage from the independently tested brightness trim.
-            CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance(whiteTint = 1f, shadowStrength = 0f, contrast = 0f)) {
-                BoxWithConstraints(Modifier.fillMaxSize().background(Color.Magenta)) {
-                    scope = rememberCoroutineScope()
-                    backdrop = rememberFrostedBackdrop(Unit)
-                    Box(Modifier.fillMaxSize().recordFrostedBackdrop(backdrop).background(Color.Magenta))
-                    PlayerSurface(state, false, {}, InterfaceSettings(), progress, {}, {}, {}, {}, {}, {},
-                        visual = PlayerVisual(), glassBackdrop = backdrop)
-                }
+            // Only the glass can show the recorded green; the cover hides it everywhere else.
+            BoxWithConstraints(Modifier.fillMaxSize().background(Color.Magenta)) {
+                scope = rememberCoroutineScope()
+                backdrop = rememberFrostedBackdrop(Unit)
+                Box(Modifier.fillMaxSize().recordFrostedBackdrop(backdrop).background(Color.Green))
+                Box(Modifier.fillMaxSize().background(Color.Magenta))
+                PlayerSurface(state, false, {}, InterfaceSettings(), progress, {}, {}, {}, {}, {}, {},
+                    visual = PlayerVisual(), glassBackdrop = backdrop)
             }
         } }
         // The material now colors its sampled scene rather than painting an
@@ -219,7 +217,7 @@ class PlayerTransitionTest {
             val pixels = compose.onNodeWithTag("player-surface").captureToImage().toPixelMap()
             // Inside the rounded rectangle but outside the old, taller capsule's corner.
             val edge = pixels[10, (pixels.height * .3f).toInt()]
-            assertTrue("Glass must reach the shared outline at $p: $edge", edge.green > .7f)
+            assertTrue("Glass must reach the shared outline at $p: $edge", edge.green > .4f && edge.green > edge.red)
 
         }
     }

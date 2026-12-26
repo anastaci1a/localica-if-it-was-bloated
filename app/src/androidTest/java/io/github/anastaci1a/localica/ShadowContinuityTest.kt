@@ -16,11 +16,12 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Canvas as UiCanvas
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.test.*
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.ui.*
 import io.github.anastaci1a.localica.ui.engine.*
 import org.junit.Assert.assertTrue
@@ -30,6 +31,9 @@ import org.junit.Test
 
 class ShadowContinuityTest {
     @get:Rule val compose = localicaComposeRule()
+
+    /** A 32 dp shadow, which falls slowly enough that the union's quarter-pixel resampling stays within two levels. */
+    private fun wideShadow(density: Density) = Density(32f * density.density / GlassShadowReach.value, density.fontScale)
 
     @Test fun unpresentedWindowFailsAdmissionBeforeFieldCapture() {
         lateinit var view: android.view.View
@@ -80,7 +84,7 @@ class ShadowContinuityTest {
                     // Popup neighbor exclusion selects the live path even at identical geometry.
                     val exclusion = if (moving) GlassShadowExclusion(emptyList(),
                         androidx.compose.ui.geometry.Offset.Zero, size, 1f, 1f, 0f, 1f) else null
-                    with(shadow) { draw(listOf(body to 1f).also { currentBodies = it }, 1f, 1f, exclusion = exclusion) }
+                    with(shadow) { draw(listOf(body to 1f).also { currentBodies = it }, 1f, exclusion = exclusion) }
                 })
             }
         }
@@ -168,17 +172,19 @@ class ShadowContinuityTest {
             SideEffect { clock = currentClock }
             val scope = rememberCoroutineScope()
             shadow = remember { RetainedGlassShadow(scope) }
-            Box(Modifier.size(240.dp).background(Color.White).testTag("union-shadow")
-                .drawBehind {
-                    val bodies = listOf(60f, 110f).map { top ->
+            val screen = LocalDensity.current
+            Box(Modifier.size(240.dp).background(Color.White).testTag("union-shadow")) {
+                CompositionLocalProvider(LocalDensity provides wideShadow(screen)) { Box(Modifier.matchParentSize().drawBehind {
+                    val bodies = with(screen) { listOf(60f, 110f).map { top ->
                         androidx.compose.ui.geometry.RoundRect(60.dp.toPx() + .25f, top.dp.toPx() + .75f,
                             160.dp.toPx() + .25f, (top + 40).dp.toPx() + .75f,
                             androidx.compose.ui.geometry.CornerRadius(20.dp.toPx())) to 1f
-                    }
+                    } }
                     val exclusion = if (moving) GlassShadowExclusion(emptyList(),
                         androidx.compose.ui.geometry.Offset.Zero, size, 1f, 1f, 0f, 1f) else null
-                    with(shadow) { draw(bodies.also { currentBodies = it }, 1f, 1f, exclusion = exclusion) }
-                })
+                    with(shadow) { draw(bodies.also { currentBodies = it }, 1f, exclusion = exclusion) }
+                }) }
+            }
         }
         compose.waitUntil(5000) { shadow.rasterizations > 0 }
         val scene = compose.onNodeWithTag("union-shadow")
@@ -188,7 +194,8 @@ class ShadowContinuityTest {
                     shadowScreenBodies(currentBodies, bounds.topLeft)) }
                 val bounds = checkNotNull(actual.sceneBounds)
                 verifyShadowUnion(compose, actual, actual.nativeWindows.first().state.bodies,
-                    Color.White, listOf(Rect(bounds.left, bounds.top + 10f, bounds.right, bounds.bottom)), label)
+                    Color.White, listOf(Rect(bounds.left, bounds.top + 10f, bounds.right, bounds.bottom)), label,
+                    density = wideShadow(compose.density))
                 return actual
             }
             val retainedCapture = capture("retained-union-rest")
@@ -203,7 +210,7 @@ class ShadowContinuityTest {
                 Rect(p.x - 1f, p.y - 1f, p.x + 7f, p.y + 7f)
             }
             assertEquals(retainedCapture.nativeWindows.map { it.generation.marker }, liveCapture.nativeWindows.map { it.generation.marker })
-            val reach = 34f * compose.density.density + 2f
+            val reach = 32f * compose.density.density + 2f * wideShadow(compose.density).density + 2f
             assertTrue("Diagnostic markers are outside every shadow tail", markers.all { marker ->
                 liveCapture.nativeWindows.first().state.bodies.all { (body, _) ->
                     !marker.overlaps(Rect(body.left, body.top, body.right, body.bottom).inflate(reach))
@@ -219,15 +226,18 @@ class ShadowContinuityTest {
     @Test fun settingsAvailabilityDoesNotCutItsShadowAtEitherEndpoint() = availability("settings")
     @Test fun dragBubbleLandingDoesNotCutItsShadowAtEitherEndpoint() = availability("bubble")
 
-    @Test fun buttonPressAndReleaseKeepTheCompleteMovingShadow() {
+    @Test fun buttonPressAndReleaseKeepTheCompleteMovingShadow() = press(strong = false)
+    @Test fun sharedPlaneFollowsAPressWithAFullStrengthShadow() = press(strong = true)
+
+    /** The shipped shadow moves by three 8-bit levels in a press; at full strength the same movement is eighteen. */
+    private fun press(strong: Boolean) {
         val anchor = GlassAnchor()
         compose.setContent { LocalicaTheme {
-            CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance(shadowStrength = 1f, shadowSpread = 1f)) {
-                Box(Modifier.size(240.dp).background(Color.White).testTag("press-shadow-scene"),
-                    contentAlignment = androidx.compose.ui.Alignment.Center) {
-                    GlassActionButton(AppIcon.ActionEllipsis, "Press", Modifier.width(160.dp).glassAnchor(anchor).testTag("press-shadow")) {}
-                }
-            }
+            val frame = Modifier.size(240.dp).background(Color.White).testTag("press-shadow-scene")
+            val face = Modifier.width(160.dp).glassAnchor(anchor).testTag("press-shadow")
+            val center = androidx.compose.ui.Alignment.Center
+            if (strong) StrongShadowScope(frame) { GlassActionButton(AppIcon.ActionEllipsis, "Press", Modifier.align(center).then(face)) {} }
+            else Box(frame, contentAlignment = center) { GlassActionButton(AppIcon.ActionEllipsis, "Press", face) {} }
         } }
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
@@ -249,23 +259,30 @@ class ShadowContinuityTest {
                 val expected = ImageBitmap(image.width, image.height)
                 compose.runOnIdle {
                     val shape = anchor.contact.body.value
+                    val sx = shape.scaleX(anchor.contact.vertical)
+                    val sy = shape.scaleY(anchor.contact.vertical)
                     CanvasDrawScope().draw(compose.density, LayoutDirection.Ltr, UiCanvas(expected),
                         Size(image.width.toFloat(), image.height.toFloat())) {
                         drawRect(Color.White)
                         drawContext.canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint())
-                        scale(shape.scaleX(anchor.contact.vertical), shape.scaleY(anchor.contact.vertical), body.center) {
-                            glassShadows(listOf(RoundRect(body, CornerRadius(body.height/2)) to 1f), 1f, 1f, GlassShadowGeometry(), rasterizing = true)
+                        // A control's own plane scales the finished field; a shared plane casts from the scaled body.
+                        if (strong) {
+                            val half = androidx.compose.ui.geometry.Offset(body.width*sx/2, body.height*sy/2)
+                            glassShadows(listOf(RoundRect(Rect(body.center - half, body.center + half),
+                                CornerRadius(body.height/2*sx, body.height/2*sy)) to 1f), 1f, GlassShadowGeometry(), rasterizing = true)
+                        } else scale(sx, sy, body.center) {
+                            glassShadows(listOf(RoundRect(body, CornerRadius(body.height/2)) to 1f), .12f, GlassShadowGeometry(), rasterizing = true)
                         }
                         drawContext.canvas.restore()
                     }
                 }
                 assertEquals("Press shadow follows its complete transformed field", reference.sample(expected), probe.sample(image), 2f/255f)
                 ShadowFrameProbe.assertSpreadEdge(image,
-                    Rect(body.center.x-8*d, body.bottom+34*d, body.center.x+8*d, body.bottom+36*d),
-                    Rect(body.center.x-8*d, body.bottom+36*d, body.center.x+8*d, body.bottom+38*d), .015f, "pressed button")
+                    Rect(body.center.x-8*d, body.bottom+23*d, body.center.x+8*d, body.bottom+25*d),
+                    Rect(body.center.x-8*d, body.bottom+25*d, body.center.x+8*d, body.bottom+27*d), .015f, "pressed button")
             }
         }
-        assertTrue("Press visibly moves the shadow", probe.luminances.max() - probe.luminances.min() > .01f)
+        assertTrue("Press visibly moves the shadow", probe.luminances.max() - probe.luminances.min() > if (strong) .01f else .0015f)
         probe.assertContinuous(reference.maximumDelta + 2f/255f, "button press/release")
     }
 
@@ -273,19 +290,17 @@ class ShadowContinuityTest {
         var enabled by mutableStateOf(true)
         lateinit var expectedOpacity: State<Float>
         compose.setContent { LocalicaTheme {
-            CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance(shadowStrength = 1f, shadowSpread = 1f)) {
-                Box(Modifier.size(240.dp).background(Color.White).testTag("shadow-scene"),
-                    contentAlignment = androidx.compose.ui.Alignment.Center) {
-                    val opacity = animateControlStateFloat(if (enabled) 1f else if (context == "settings") .45f else .38f,
-                        enabled, "Expected shadow opacity")
-                    SideEffect { expectedOpacity = opacity }
-                    Box(Modifier.width(160.dp).testTag("shadow-button"), propagateMinConstraints = true) {
-                        when (context) {
-                            "button" -> GlassActionButton(AppIcon.ActionEllipsis, "Actions", enabled = enabled) {}
-                            "settings" -> SettingsLink("Settings", enabled = enabled) {}
-                            "bubble" -> {
-                                GlassDragBubble(Modifier.fillMaxWidth().height(48.dp), landing = { 1f - opacity.value }) {}
-                            }
+            Box(Modifier.size(240.dp).background(Color.White).testTag("shadow-scene"),
+                contentAlignment = androidx.compose.ui.Alignment.Center) {
+                val opacity = animateControlStateFloat(if (enabled) 1f else if (context == "settings") .45f else .38f,
+                    enabled, "Expected shadow opacity")
+                SideEffect { expectedOpacity = opacity }
+                Box(Modifier.width(160.dp).testTag("shadow-button"), propagateMinConstraints = true) {
+                    when (context) {
+                        "button" -> GlassActionButton(AppIcon.ActionEllipsis, "Actions", enabled = enabled) {}
+                        "settings" -> SettingsLink("Settings", enabled = enabled) {}
+                        "bubble" -> {
+                            GlassDragBubble(Modifier.fillMaxWidth().height(48.dp), landing = { 1f - opacity.value }) {}
                         }
                     }
                 }
@@ -298,7 +313,8 @@ class ShadowContinuityTest {
         val subject = compose.onNodeWithTag("shadow-button")
         val body = subject.fetchSemanticsNode().boundsInRoot.translate(-origin)
         val d = compose.density.density
-        val probe = ShadowFrameProbe(Rect(body.center.x-12*d, body.bottom+4*d, body.center.x+12*d, body.bottom+8*d))
+        // Beside the body the field is strongest: ten 8-bit levels, and four of them at the disabled endpoint.
+        val probe = ShadowFrameProbe(Rect(body.center.x-12*d, body.bottom+d, body.center.x+12*d, body.bottom+3*d))
         val resting = probe.sample(scene.captureNativeFrame())
         val expectedFrames = mutableListOf(resting)
         var maximumResidual = 0f
@@ -312,8 +328,8 @@ class ShadowContinuityTest {
                 expectedFrames += expected
                 maximumResidual = maxOf(maximumResidual, kotlin.math.abs(actual - expected))
                 ShadowFrameProbe.assertSpreadEdge(image,
-                    Rect(body.center.x-8*d, body.bottom+30*d, body.center.x+8*d, body.bottom+32*d),
-                    Rect(body.center.x-8*d, body.bottom+32*d, body.center.x+8*d, body.bottom+34*d), .015f, "button")
+                    Rect(body.center.x-8*d, body.bottom+19*d, body.center.x+8*d, body.bottom+21*d),
+                    Rect(body.center.x-8*d, body.bottom+21*d, body.center.x+8*d, body.bottom+23*d), .015f, "button")
             }
         }
         // The easing has a deliberately fast first frame. Bound changes by that
@@ -327,10 +343,8 @@ class ShadowContinuityTest {
     @Test fun seekCancelRetainsItsFullShadowAtRest() {
         val state = SeekCancelTargetState()
         compose.setContent { LocalicaTheme {
-            CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance(shadowStrength = 1f, shadowSpread = 1f)) {
-                Box(Modifier.size(240.dp).background(Color.White).testTag("shadow-scene")) {
-                    SeekCancelTarget(state, false, 48.dp)
-                }
+            Box(Modifier.size(240.dp).background(Color.White).testTag("shadow-scene")) {
+                SeekCancelTarget(state, false, 48.dp)
             }
         } }
         // The target is shown only while its drag is active (#584); hold it at rest.
@@ -344,9 +358,9 @@ class ShadowContinuityTest {
         val probe = ShadowFrameProbe(Rect(body.center.x - 8*d, body.bottom + 2*d, body.center.x + 8*d, body.bottom + 6*d))
         val image = scene.captureNativeFrame()
         val luminance = probe.sample(image)
-        assertTrue("The seek X must cast onto content outside its placement layer: $luminance", luminance < .97f)
+        assertTrue("The seek X must cast onto content outside its placement layer: $luminance", luminance < .98f)
         ShadowFrameProbe.assertSpreadEdge(image,
-            Rect(body.center.x - 8*d, body.bottom + 30*d, body.center.x + 8*d, body.bottom + 32*d),
-            Rect(body.center.x - 8*d, body.bottom + 32*d, body.center.x + 8*d, body.bottom + 34*d), .015f, "seek X")
+            Rect(body.center.x - 8*d, body.bottom + 19*d, body.center.x + 8*d, body.bottom + 21*d),
+            Rect(body.center.x - 8*d, body.bottom + 21*d, body.center.x + 8*d, body.bottom + 23*d), .015f, "seek X")
     }
 }

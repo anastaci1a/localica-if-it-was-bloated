@@ -315,7 +315,7 @@ class SelectorCoupledPlacementTest {
             val release = SelectorCrossReturn(raw.returnFrame(geometry, false), rest, SelectorReturnLimits(4f, 4f, 1f))
             var contracted = false; var expandedAfterContraction = false
             repeat(360) {
-                val frame = release.advance(1f / 120f, 8f)
+                val frame = release.advance(1f / 120f)
                 contracted = contracted || frame.lensTravel < rest.lensTravel - .01f && frame.lensCross > rest.lensCross + .01f
                 expandedAfterContraction = expandedAfterContraction || contracted &&
                     frame.lensTravel > rest.lensTravel + .01f && frame.lensCross < rest.lensCross - .01f
@@ -329,7 +329,7 @@ class SelectorCoupledPlacementTest {
     @Test fun releasedContactRemainsRoundedContainedAcrossAxesRtlAndNarrowHosts() {
         for (density in listOf(1f, 2.625f)) for (vertical in listOf(false, true))
             for (rtl in listOf(false, true)) for (count in listOf(1, 3, 7))
-                for (wall in listOf(-1f, 1f)) for (damping in listOf(2f, 8f, 40f)) {
+                for (wall in listOf(-1f, 1f)) {
                     val inset = 4f * density
                     val travel = (if (count == 1) 48f else count * 72f) * density
                     val cross = (if (vertical) 300f else 64f) * density
@@ -345,7 +345,7 @@ class SelectorCoupledPlacementTest {
                     val release = SelectorCrossReturn(raw.returnFrame(geometry, vertical), rest,
                         SelectorReturnLimits(inset, inset, geometry.wall))
                     repeat(240) {
-                        val frame = release.advance(1f / 120f, damping)
+                        val frame = release.advance(1f / 120f)
                         val applied = geometry.withReturnFrame(frame)
                         val lens = applied.lens(position, count, insets, vertical, rtl, GlassShape(), 0f, frame)
                         org.junit.Assert.assertTrue(frame.lensCross <= frame.shellCross)

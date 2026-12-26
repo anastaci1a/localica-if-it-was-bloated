@@ -58,34 +58,18 @@ internal fun selectorCriticalResidual(seconds: Float): Float {
     return (1f + omega * seconds) * exp(-omega * seconds)
 }
 
-/** Exact spring step: changing damping preserves the signed mode's displacement and velocity. */
+/** Exact spring step of the signed mode. */
 internal data class SelectorDampedMode(val value: Float, val velocity: Float = 0f) {
-    fun advance(seconds: Float, damping: Float): SelectorDampedMode {
+    fun advance(seconds: Float): SelectorDampedMode {
         require(seconds.isFinite() && seconds >= 0f)
         if (seconds == 0f) return this
-        val drag = (damping.takeIf { it.isFinite() } ?: GlassSpringParameters.DEFAULT_DAMPING).coerceIn(GlassSpringParameters.MIN_DAMPING, GlassSpringParameters.MAX_DAMPING)
-        val decay = drag / 2f
-        val discriminant = GlassSpringParameters.STIFFNESS - decay * decay
-        if (abs(discriminant) < .001f) {
-            val b = velocity + decay * value
-            val envelope = exp(-decay * seconds)
-            return SelectorDampedMode((value + b * seconds) * envelope,
-                (velocity - decay * b * seconds) * envelope)
-        }
-        if (discriminant > 0f) {
-            val frequency = sqrt(discriminant)
-            val b = (velocity + decay * value) / frequency
-            val cosine = cos(frequency * seconds); val sine = sin(frequency * seconds)
-            val envelope = exp(-decay * seconds)
-            return SelectorDampedMode(envelope * (value * cosine + b * sine),
-                envelope * (velocity * cosine - (decay * b + frequency * value) * sine))
-        }
-        val root = sqrt(-discriminant)
-        val first = -decay + root; val second = -decay - root
-        val a = (velocity - second * value) / (first - second)
-        val b = value - a
-        val x = a * exp(first * seconds); val y = b * exp(second * seconds)
-        return SelectorDampedMode(x + y, first * x + second * y)
+        val decay = GlassSpringParameters.DEFAULT_DAMPING / 2f
+        val frequency = sqrt(GlassSpringParameters.STIFFNESS - decay * decay)
+        val b = (velocity + decay * value) / frequency
+        val cosine = cos(frequency * seconds); val sine = sin(frequency * seconds)
+        val envelope = exp(-decay * seconds)
+        return SelectorDampedMode(envelope * (value * cosine + b * sine),
+            envelope * (velocity * cosine - (decay * b + frequency * value) * sine))
     }
 }
 
@@ -171,11 +155,11 @@ internal class SelectorCrossReturn(
         return output
     }
 
-    fun advance(seconds: Float, damping: Float = GlassSpringParameters.DEFAULT_DAMPING): SelectorReturnFrame {
+    fun advance(seconds: Float): SelectorReturnFrame {
         require(seconds.isFinite() && seconds >= 0f)
         if (finished) return rest
         elapsed += seconds
-        mode = mode.advance(seconds, damping)
+        mode = mode.advance(seconds)
         if (quiet) { finished = true; mode = SelectorDampedMode(0f) }
         return frame
     }

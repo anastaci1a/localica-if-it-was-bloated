@@ -27,7 +27,7 @@ class ToneSnapshotContinuityTest {
     private inner class Fixture {
         val first = ImageBitmap(2, 2)
         var image by mutableStateOf<ImageBitmap?>(first)
-        var tone by mutableStateOf(GlassTone(.25f, 2f, false))
+        var tone by mutableStateOf(GlassTone(.25f, false))
         var actual: ImageBitmap? = null
         val published = mutableListOf<ImageBitmap?>()
         val requests = mutableListOf<Request>()
@@ -142,7 +142,7 @@ class ToneSnapshotContinuityTest {
             compose.runOnIdle { assertEquals("Zero trim starts no preparation", 2, f.requests.size) }
             compose.runOnIdle { f.image = null }
             f.assertOutput(null)
-            compose.runOnIdle { f.tone = GlassTone(.5f, 1f, true) }
+            compose.runOnIdle { f.tone = GlassTone(.5f, true) }
             f.assertOutput(null)
             compose.runOnIdle { assertEquals("Null starts no preparation", 2, f.requests.size) }
             val third = ImageBitmap(4, 2)
@@ -164,13 +164,13 @@ class ToneSnapshotContinuityTest {
             val initial = f.request(0)
             val prepared = ImageBitmap(2, 2)
             f.complete(initial, prepared)
-            val curve = GlassTone(.5f, 2f, true)
+            val curve = GlassTone(.25f, true)
             compose.runOnIdle { f.tone = curve }
             val obsolete = f.request(1)
             assertSame(f.first, obsolete.image)
             assertEquals(curve, obsolete.tone)
             f.assertOutput(prepared)
-            val finalCurve = GlassTone(.5f, 1f, false)
+            val finalCurve = GlassTone(.5f, false)
             compose.runOnIdle { f.tone = finalCurve }
             val current = f.request(2)
             assertEquals(finalCurve, current.tone)

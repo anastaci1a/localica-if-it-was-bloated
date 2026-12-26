@@ -18,7 +18,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import io.github.anastaci1a.localica.localicaComposeRule as createComposeRule
 import androidx.compose.ui.unit.dp
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.ui.*
 import kotlinx.coroutines.*
 import org.junit.Assert.*
@@ -35,19 +34,17 @@ class GlassScrollHoldTest {
     private fun mount(): Fixture {
         var scene: BrowseBackdropScene? = null
         compose.setContent { LocalicaTheme {
-            CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance()) {
-                val scroll = rememberScrollState()
-                val source = rememberFrostedBackdrop(Unit, dark = true, retainRaster = false)
-                val page = rememberBrowseBackdropScene(source, null, Unit)
-                val viewport = rememberBrowseBackdropLayer(page, masked = true)
-                SideEffect { scene = page }
-                Box(Modifier.size(320.dp, 360.dp)) {
-                    Column(Modifier.fillMaxSize().recordBrowseBackdropLayer(page, viewport).background(Color.Black)
-                        .clipToBounds().testTag("scroll").verticalScroll(scroll)) {
-                        repeat(80) { Text("Row $it", color = Color.White, modifier = Modifier.height(36.dp)) }
-                    }
-                    BrowseBackdropRecording(page, null)
+            val scroll = rememberScrollState()
+            val source = rememberFrostedBackdrop(Unit, dark = true, retainRaster = false)
+            val page = rememberBrowseBackdropScene(source, null, Unit)
+            val viewport = rememberBrowseBackdropLayer(page, masked = true)
+            SideEffect { scene = page }
+            Box(Modifier.size(320.dp, 360.dp)) {
+                Column(Modifier.fillMaxSize().recordBrowseBackdropLayer(page, viewport).background(Color.Black)
+                    .clipToBounds().testTag("scroll").verticalScroll(scroll)) {
+                    repeat(80) { Text("Row $it", color = Color.White, modifier = Modifier.height(36.dp)) }
                 }
+                BrowseBackdropRecording(page, null)
             }
         } }
         compose.waitUntil(10_000) { scene?.let { it.source.recorded && it.layers.all { l -> l.source.recorded } } == true }

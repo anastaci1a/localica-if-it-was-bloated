@@ -112,24 +112,22 @@ class CollectionControlsBackdropTest {
             LaunchedEffect(source) {
                 snapshotFlow { source.snapshot }.filterNotNull().collect { if (firstSnapshot == null) firstSnapshot = it }
             }
-            CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance(depth = .6f, blur = 0f,
-                whiteTint = 0f, contrast = 0f, shadowStrength = 0f)) {
-                Box(Modifier.size(320.dp, 360.dp)) {
-                    Column(Modifier.fillMaxSize().recordBrowseBackdropLayer(page, viewport)
-                        .background(Color.Black).clipToBounds().listTopFade()
-                        .browseBackdropMaskWitness(page, viewport).testTag("content-scroll").verticalScroll(scroll)) {
-                        repeat(80) { index ->
-                            Text("MMMMMMMMMMMMMMMM", color = if (index < 10) Color.Green else Color.Magenta,
-                                fontSize = 30.sp, fontFamily = FontFamily.Monospace, maxLines = 1,
-                                modifier = Modifier.height(36.dp))
-                        }
+            Box(Modifier.size(320.dp, 360.dp)) {
+                Column(Modifier.fillMaxSize().recordBrowseBackdropLayer(page, viewport)
+                    .background(Color.Black).clipToBounds().listTopFade()
+                    .browseBackdropMaskWitness(page, viewport).testTag("content-scroll").verticalScroll(scroll)) {
+                    repeat(80) { index ->
+                        Text("MMMMMMMMMMMMMMMM", color = if (index < 10) Color.Green else Color.Magenta,
+                            fontSize = 30.sp, fontFamily = FontFamily.Monospace, maxLines = 1,
+                            modifier = Modifier.height(36.dp))
                     }
-                    CompositionLocalProvider(LocalFrostedBackdrop provides source) {
-                        // No text/icon foreground can manufacture the glyph chroma below.
-                        LiquidGlassSurface(Modifier.align(Alignment.Center).size(160.dp, 72.dp).testTag("content-lens")) {}
-                    }
-                    BrowseBackdropRecording(page, null)
                 }
+                CompositionLocalProvider(LocalFrostedBackdrop provides source) {
+                    // No text/icon foreground can manufacture the glyph chroma below.
+                    LiquidGlassSurface(Modifier.align(Alignment.Center).size(160.dp, 72.dp).testTag("content-lens"),
+                        shadow = false, depthScale = .6f / 1.35f, material = GlassMaterial.Clear) {}
+                }
+                BrowseBackdropRecording(page, null)
             }
         } }
         compose.waitUntil(10_000) {

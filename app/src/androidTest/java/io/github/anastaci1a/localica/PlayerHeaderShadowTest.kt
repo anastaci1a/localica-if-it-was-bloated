@@ -64,34 +64,31 @@ class PlayerHeaderShadowTest {
         val white = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(-1) }.asImageBitmap()
         val visual = PlayerVisual(white, PlayerPalette(Color.White, Color.White, Color.White))
         compose.setContent { LocalicaTheme {
-            val appearance = GlassAppearance(shadowStrength = 1f, shadowSpread = 1f, contrast = 0f)
-            CompositionLocalProvider(LocalGlassAppearance provides appearance) {
-                BoxWithConstraints(Modifier.fillMaxSize().background(Color.White)) {
-                    density = LocalDensity.current
-                    statusBarBottom = with(density) { WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx() }
-                    scope = rememberCoroutineScope()
-                    val corners = rememberDeviceCorners()
-                    frame = playerSurfaceFrame(maxWidth, maxHeight,
-                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), 80.dp, progress.value, corners)
-                    PlayerSurface(PlaybackState(connected = true, title = "Evening", artist = "Artist", durationMs = 120000),
-                        expanded, { expanded = it }, InterfaceSettings(artworkLayout = ArtworkLayout.FullBackground),
-                        progress, {}, {}, {}, {}, {}, {}, lyricsOpen = lyrics, onLyrics = { lyrics = it }, visual = visual)
-                    val caches = remember(scope) { List(2) { RetainedGlassShadow(scope) } }
-                    // Entire-scene reference alpha has no tight header target. Preserve the real outer contour.
-                    Canvas(Modifier.fillMaxSize()) {
-                        if (!reference) return@Canvas
-                        drawRect(Color.White)
-                        if (referenceFields) {
-                            val contour = Path().apply { addOutline(frame.windowShape().createOutline(size, layoutDirection, this@Canvas)) }
-                            clipPath(contour) {
-                                val alpha = ((progress.value - .72f) / .28f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
-                                drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint().apply { this.alpha = alpha })
-                                try {
-                                    bodies.forEachIndexed { index, rect ->
-                                        with(caches[index]) { draw(listOf(RoundRect(rect, CornerRadius(rect.height / 2f)) to 1f), 1f, 1f) }
-                                    }
-                                } finally { drawContext.canvas.restore() }
-                            }
+            BoxWithConstraints(Modifier.fillMaxSize().background(Color.White)) {
+                density = LocalDensity.current
+                statusBarBottom = with(density) { WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx() }
+                scope = rememberCoroutineScope()
+                val corners = rememberDeviceCorners()
+                frame = playerSurfaceFrame(maxWidth, maxHeight,
+                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), 80.dp, progress.value, corners)
+                PlayerSurface(PlaybackState(connected = true, title = "Evening", artist = "Artist", durationMs = 120000),
+                    expanded, { expanded = it }, InterfaceSettings(artworkLayout = ArtworkLayout.FullBackground),
+                    progress, {}, {}, {}, {}, {}, {}, lyricsOpen = lyrics, onLyrics = { lyrics = it }, visual = visual)
+                val caches = remember(scope) { List(2) { RetainedGlassShadow(scope) } }
+                // Entire-scene reference alpha has no tight header target. Preserve the real outer contour.
+                Canvas(Modifier.fillMaxSize()) {
+                    if (!reference) return@Canvas
+                    drawRect(Color.White)
+                    if (referenceFields) {
+                        val contour = Path().apply { addOutline(frame.windowShape().createOutline(size, layoutDirection, this@Canvas)) }
+                        clipPath(contour) {
+                            val alpha = ((progress.value - .72f) / .28f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+                            drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint().apply { this.alpha = alpha })
+                            try {
+                                bodies.forEachIndexed { index, rect ->
+                                    with(caches[index]) { draw(listOf(RoundRect(rect, CornerRadius(rect.height / 2f)) to 1f), .12f) }
+                                }
+                            } finally { drawContext.canvas.restore() }
                         }
                     }
                 }
@@ -194,22 +191,23 @@ class PlayerHeaderShadowTest {
         val observations = JSONArray()
         val dp = density.density
         for ((index, body) in listOf(collapse, pill).withIndex()) for (side in listOf(-1, 1)) {
-            var measured = 0.0; var target = 0.0; var count = 0
+            var measured = 0.0; var target = 0.0; var light = 0.0; var count = 0
             // The exact original contour excludes legitimate clipping; every probe is outside
             // the unchanged48dp header target. No expanded player clip is used for acceptance.
-            for (y in ((if (side < 0) body.top - 12 * dp else body.bottom + 4 * dp).roundToInt()) until
-                ((if (side < 0) body.top - 4 * dp else body.bottom + 12 * dp).roundToInt())) {
+            for (y in ((if (side < 0) body.top - 6 * dp else body.bottom + 1 * dp).roundToInt()) until
+                ((if (side < 0) body.top - 1 * dp else body.bottom + 6 * dp).roundToInt())) {
                 for (x in (body.center.x - body.width / 4).roundToInt() until (body.center.x + body.width / 4).roundToInt()) {
                     if (!insidePlayer.contains(x, y) || !insidePlayer.contains(x - 1, y - 1) || !insidePlayer.contains(x + 1, y + 1)) continue
                     // System-bar glyphs are a separate native layer, not header shadow pixels.
                     if (y <= statusBarBottom) continue
                     if (x !in 0 until actual.width || y !in 0 until actual.height) continue
                     // Uniform-white artwork has the same stationary wash/grain across this row.
-                    // Its central lane lies beyond both controls'32dp field reach.
+                    // Its central lane lies beyond both controls' 20.8 dp field reach.
                     val base = (-8..8).map { offset -> luma(actual, actual.width / 2 + offset, y) }.average().toFloat()
                     if (base < .2f || luma(white, x, y) < .4f) continue
                     measured += (base - luma(actual, x, y)) / base
                     target += luma(white, x, y) - luma(expected, x, y)
+                    light += base
                     count++
                 }
             }
@@ -222,7 +220,9 @@ class PlayerHeaderShadowTest {
             val ratio = if (wanted > 0) mean / wanted else 0.0
             observations.put(JSONObject().put("body", index).put("side", side).put("count", count)
                 .put("nativeField", mean).put("referenceField", wanted).put("ratio", ratio))
-            if (wanted < .004 || ratio !in .65..1.35) failures += "$name body=$index side=$side p=$p field=$mean reference=$wanted ratio=$ratio"
+            // The production field spans few 8-bit steps, so the ratio alone would judge the rounding of the capture.
+            val rounding = .5 / 255 / (light / count)
+            if (wanted < .004 || abs(mean - wanted) > .35 * wanted + rounding) failures += "$name body=$index side=$side p=$p field=$mean reference=$wanted ratio=$ratio"
         }
         receipts.put(JSONObject().put("name", name).put("progress", p).put("player", player.toString())
             .put("header", Rect(player.left, collapse.top, player.right, collapse.bottom).toString())

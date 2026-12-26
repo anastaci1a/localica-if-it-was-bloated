@@ -10,10 +10,10 @@ class PlayerBackgroundJointContrastTest {
     private fun candidate(raw: Int, tone: GlassTone): BackgroundRgb =
         BackgroundPixels(1, 1, intArrayOf(raw)).at(.5f, .5f, IntArray(256) { tone.byteChannel(it) })
 
-    private fun choice(raw: Int, trim: Float = .5f, weight: Float = 2f): BackgroundJointContrast =
+    private fun choice(raw: Int, trim: Float = .5f): BackgroundJointContrast =
         requireNotNull(backgroundJointContrast(
-            listOf(listOf(candidate(raw, GlassTone(trim, weight, false))) to 1f),
-            listOf(listOf(candidate(raw, GlassTone(trim, weight, true))) to 1f), listOf(1f)))
+            listOf(listOf(candidate(raw, GlassTone(trim, false))) to 1f),
+            listOf(listOf(candidate(raw, GlassTone(trim, true))) to 1f), listOf(1f)))
 
     @Test fun hypotheticalJointToneMathIsDistinctFromComparingOnePaintedBacking() {
         val black = choice(0xff000000.toInt())
@@ -23,7 +23,7 @@ class PlayerBackgroundJointContrastTest {
         assertEquals(0.0, black.white.luminance, 0.0)
         assertEquals(1.0, white.black.luminance, 0.0)
         assertFalse("The old classifier sees lifted black and chooses black again",
-            backgroundLightInk(listOf(listOf(candidate(0xff000000.toInt(), GlassTone(.5f, 2f, false))) to 1f), listOf(1f)))
+            backgroundLightInk(listOf(listOf(candidate(0xff000000.toInt(), GlassTone(.5f, false))) to 1f), listOf(1f)))
         assertTrue(choice(0xff000000.toInt(), 0f).lightInk)
         assertFalse(choice(-1, 0f).lightInk)
     }
@@ -32,7 +32,7 @@ class PlayerBackgroundJointContrastTest {
         for (initial in listOf(false, true)) for (raw in listOf(0xff000000.toInt(), -1, 0xff808080.toInt())) {
             val state = PlayerBackgroundPolarityState()
             state.current(initial)
-            val rendered = candidate(raw, GlassTone(.5f, 2f, false))
+            val rendered = candidate(raw, GlassTone(.5f, false))
             val expected = requireNotNull(backgroundSingleContrast(listOf(listOf(rendered) to 1f), listOf(1f)))
             state.unavailable(PlayerBackgroundUnavailable.Preparing)
             assertEquals(initial, state.decision.lightInk)
@@ -46,7 +46,7 @@ class PlayerBackgroundJointContrastTest {
         }
         assertFalse("A lifted black backing is compared as painted, not as a darkened alternative",
             requireNotNull(backgroundSingleContrast(listOf(listOf(candidate(0xff000000.toInt(),
-                GlassTone(.5f, 2f, false))) to 1f), listOf(1f))).lightInk)
+                GlassTone(.5f, false))) to 1f), listOf(1f))).lightInk)
         assertTrue(requireNotNull(backgroundSingleContrast(listOf(listOf(BackgroundRgb.Black) to 1f), listOf(1f))).lightInk)
         assertNull(backgroundSingleContrast(emptyList(), listOf(1f)))
         assertNull(backgroundSingleContrast(listOf(listOf(BackgroundRgb.Black) to 1f), emptyList()))
@@ -56,7 +56,7 @@ class PlayerBackgroundJointContrastTest {
         val input = intArrayOf(0xff000000.toInt(), -1)
         val before = input.clone()
         val pixels = BackgroundPixels(2, 1, input)
-        val tone = GlassTone(.5f, 2f, true)
+        val tone = GlassTone(.5f, true)
         val actual = pixels.at(.5f, .5f, IntArray(256) { tone.byteChannel(it) })
         assertEquals(64f / 255f, actual.r, .000001f)
         assertEquals(actual.r, actual.g, 0f)
@@ -73,10 +73,10 @@ class PlayerBackgroundJointContrastTest {
         for (value in 0..255) {
             val white = floor(value - value.toDouble() * value / 510.0 + .5).toInt()
             val black = floor(value + (255.0 - value) * (255.0 - value) / 510.0 + .5).toInt()
-            assertEquals(white, GlassTone(.5f, 2f, true).byteChannel(value))
-            assertEquals(black, GlassTone(.5f, 2f, false).byteChannel(value))
-            assertEquals(value, GlassTone(0f, 2f, false).byteChannel(value))
-            assertEquals(value, GlassTone(0f, 2f, true).byteChannel(value))
+            assertEquals(white, GlassTone(.5f, true).byteChannel(value))
+            assertEquals(black, GlassTone(.5f, false).byteChannel(value))
+            assertEquals(value, GlassTone(0f, false).byteChannel(value))
+            assertEquals(value, GlassTone(0f, true).byteChannel(value))
         }
         val raw = BackgroundPixels(1, 1, intArrayOf(0xff204080.toInt()))
         assertEquals(BackgroundRgb(32f / 255f, 64f / 255f, 128f / 255f), raw.at(.5f, .5f))
@@ -86,10 +86,10 @@ class PlayerBackgroundJointContrastTest {
 
     @Test fun candidateFilteringPreservesAlphaAndPremultipliesBeforeInterpolating() {
         val raw = BackgroundPixels(2, 1, intArrayOf(0x00ffffff, 0xff000000.toInt()))
-        val white = raw.at(.5f, .5f, IntArray(256) { GlassTone(.5f, 2f, true).byteChannel(it) })
+        val white = raw.at(.5f, .5f, IntArray(256) { GlassTone(.5f, true).byteChannel(it) })
         assertEquals(.5f, white.a, 0f)
         assertEquals(0f, white.r, 0f)
-        val black = raw.at(.5f, .5f, IntArray(256) { GlassTone(.5f, 2f, false).byteChannel(it) })
+        val black = raw.at(.5f, .5f, IntArray(256) { GlassTone(.5f, false).byteChannel(it) })
         assertEquals(.5f, black.a, 0f)
         assertEquals(128f / 255f, black.r, .000001f)
         val composed = black.over(BackgroundRgb(1f, 1f, 1f))
@@ -144,14 +144,14 @@ class PlayerBackgroundJointContrastTest {
         data class EqualValue(val value: Int)
         val source = EqualValue(1)
         val output = EqualValue(2)
-        val tone = GlassTone(.5f, 2f, true)
+        val tone = GlassTone(.5f, true)
         val receipt = ToneSnapshotReceipt(source, output, tone)
         assertTrue(receipt.matches(source, output, tone.copy()))
         assertFalse(receipt.matches(EqualValue(1), output, tone))
         assertFalse(receipt.matches(source, EqualValue(2), tone))
         assertFalse(receipt.matches(source, output, tone.copy(lightInk = false)))
         assertFalse(receipt.matches(source, output, tone.copy(trim = .25f)))
-        assertFalse(receipt.matches(source, output, tone.copy(weight = 1f)))
+        assertFalse(receipt.matches(source, output, tone.copy(shift = .1f)))
         assertFalse(ToneSnapshotReceipt(source, output, tone, custom = true).matches(source, output, tone))
         assertFalse(ToneSnapshotReceipt(source, source, null).matches(source, source, tone))
         assertTrue(ToneSnapshotReceipt(source, source, null).matches(source, source, tone.copy(trim = 0f)))

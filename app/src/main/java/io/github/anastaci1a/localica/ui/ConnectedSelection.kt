@@ -24,7 +24,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import io.github.anastaci1a.localica.ui.engine.*
 import kotlin.math.*
 
@@ -209,7 +208,7 @@ internal class HoverSurfaceRenderer(private val graphics: GraphicsContext,scope:
     private val lifetime=kotlinx.coroutines.Job(scope.coroutineContext[kotlinx.coroutines.Job])
     val shadow=RetainedGlassShadow(kotlinx.coroutines.CoroutineScope(scope.coroutineContext+lifetime))
     /** Root adapter for callers outside the D04 allowance (HoverDrag): the same retained renderer call. */
-    fun androidx.compose.ui.graphics.drawscope.DrawScope.drawShadow(bodies: List<Pair<androidx.compose.ui.geometry.RoundRect,Float>>,strength: Float,spread: Float,color: androidx.compose.ui.graphics.Color)=with(shadow) { draw(bodies,strength,spread,color=color) }
+    fun androidx.compose.ui.graphics.drawscope.DrawScope.drawShadow(bodies: List<Pair<androidx.compose.ui.geometry.RoundRect,Float>>,strength: Float,color: androidx.compose.ui.graphics.Color)=with(shadow) { draw(bodies,strength,color=color) }
     fun release() { lifetime.cancel();opticalLayer?.let(graphics::releaseGraphicsLayer);averageLayer?.let(graphics::releaseGraphicsLayer) }
 }
 
@@ -249,7 +248,7 @@ internal fun DrawScope.drawHoverGroup(group: HoverGroupRenderer, parts: List<Hov
             outline,progress,backing,location,blurEffects,density,direction,sampleOffset,shadow,lift,averageProgress,flatColor)
     }
     if(layers.size==1 && layers[0].weight==1f) { paint(layers[0]);return }
-    val padding=if(shadow)(6f+lift.spread*28f).dp.toPx()+2f else gap/2f
+    val padding=if(shadow)GlassShadowExtent.toPx()+2f else gap/2f
     val bounds=regions.map { it.bounds }.reduce { a,b -> a.union(b) }.inflate(padding)
     val canvas=drawContext.canvas
     canvas.saveLayer(bounds,Paint())
@@ -269,7 +268,7 @@ private fun DrawScope.drawHoverSurface(surface: HoverSurfaceRenderer,parts: List
     val path=outline.path
     val rest=parts.map { SelectionRegion(it.rest.bounds,it.rest.corner) }
     if(shadow)with(surface.shadow) {
-        draw(outline.localPath,outline.origin,lift.strength*progress,lift.spread,color=lift.color)
+        draw(outline.localPath,outline.origin,GlassShadowStrength*progress,color=lift.color)
     }
     if (flatColor != null) { drawPath(path, flatColor, alpha = progress); return }
     val source = backing?.takeIf { it.recorded && !it.layer.isReleased } ?: return

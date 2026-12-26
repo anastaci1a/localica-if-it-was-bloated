@@ -7,12 +7,12 @@ import kotlin.math.*
 
 class GlassMomentumTest {
     @Test fun normalConvergencePublishesExactTargetsInsteadOfResidualLayoutRounding() {
-        for (fps in listOf(30, 60, 120)) for (damping in listOf(2f, 8f, 40f)) {
+        for (fps in listOf(30, 60, 120)) {
             val body = GlassMomentum()
-            repeat(fps) { body.advance(3f, (1f / fps).toDouble(), pressure = -.15f, contact = 1f, damping = damping) }
+            repeat(fps) { body.advance(3f, (1f / fps).toDouble(), pressure = -.15f, contact = 1f) }
             var frames = 0
-            do { body.advance(0f, (1f / fps).toDouble(), damping = damping); frames++ } while (!body.settled && frames < fps * 20)
-            assertTrue("Normal return converges at $fps fps, damping=$damping", body.settled)
+            do { body.advance(0f, (1f / fps).toDouble()); frames++ } while (!body.settled && frames < fps * 20)
+            assertTrue("Normal return converges at $fps fps", body.settled)
             assertTrue("The convergence epsilon leaves a real residual", body.shape.strain != 0f || body.shape.depth != 0f)
             assertTrue(body.finishSettlement())
             assertEquals(GlassShape(), body.shape)
@@ -60,18 +60,18 @@ class GlassMomentumTest {
     }
 
     @Test fun splittingRetainsReleaseEnergyAndSubsequentMotion() {
-        for (fps in listOf(30, 60, 120)) for (damping in listOf(2f, 8f, 40f)) {
+        for (fps in listOf(30, 60, 120)) {
             val joined = GlassMomentum()
-            repeat(fps / 4) { joined.advance(2f, (1f / fps).toDouble(), contact = 1f, damping = damping) }
-            repeat(3) { joined.advance(0f, (1f / fps).toDouble(), damping = damping) }
+            repeat(fps / 4) { joined.advance(2f, (1f / fps).toDouble(), contact = 1f) }
+            repeat(3) { joined.advance(0f, (1f / fps).toDouble()) }
             val split = GlassMomentum().apply { blendFrom(joined) }
             assertEquals(joined.shape, split.shape)
-            joined.advance(0f, 0.0, damping = damping)
-            split.advance(0f, 0.0, damping = damping)
+            joined.advance(0f, 0.0)
+            split.advance(0f, 0.0)
             repeat(fps) {
                 val velocity = if (it < fps / 3) -1f else 0f
-                joined.advance(velocity, (1f / fps).toDouble(), damping = damping)
-                split.advance(velocity, (1f / fps).toDouble(), damping = damping)
+                joined.advance(velocity, (1f / fps).toDouble())
+                split.advance(velocity, (1f / fps).toDouble())
                 assertEquals("Transfer retains velocity, not merely the current scale", joined.shape, split.shape)
             }
         }
@@ -99,16 +99,16 @@ class GlassMomentumTest {
     }
 
     @Test fun heldAccelerationAndBrakingRemainVisibleWithBoundedTrackingRebound() {
-        for (fps in listOf(30, 60, 120)) for (damping in listOf(2f, 8f, 40f))
+        for (fps in listOf(30, 60, 120))
             for (direction in listOf(-1f, 1f)) for (braking in listOf(false, true)) {
                 val body = GlassMomentum()
                 val initialVelocity = if (braking) direction * 4f else 0f
-                repeat(fps * 3) { body.advance(initialVelocity, (1f / fps).toDouble(), contact = 1f, damping = damping) }
+                repeat(fps * 3) { body.advance(initialVelocity, (1f / fps).toDouble(), contact = 1f) }
                 val nextVelocity = if (braking) 0f else direction * 4f
-                var peak = 0f; var trough = 0f
+                var peak = 0f
                 var rawPeak = 0f; var rawTrough = 0f
                 repeat(fps) {
-                    body.advance(nextVelocity, (1f / fps).toDouble(), contact = 1f, damping = damping)
+                    body.advance(nextVelocity, (1f / fps).toDouble(), contact = 1f)
                     val raw = rawMotion(body)
                     assertEquals("Visible mapping stays exact at every peak/trough candidate", .12f * tanh(raw / .12f), body.strain, 0f)
                     val sign = if (braking) -1f else 1f
@@ -116,17 +116,13 @@ class GlassMomentumTest {
                     rawTrough = minOf(rawTrough, rawAxial)
                     rawPeak = maxOf(rawPeak, rawAxial)
                     val axial = body.strain * sign
-                    trough = minOf(trough, axial)
                     peak = maxOf(peak, axial)
                     assertEquals(1f, body.scaleX * body.scaleY * body.shape.thickness, .00001f)
                 }
-                assertTrue("Held acceleration/braking retains a visible impulse", peak > if (damping == 40f) .0005f else .004f)
+                assertTrue("Held acceleration/braking retains a visible impulse", peak > .004f)
                 assertTrue("Held impulse remains bounded", peak < .02f)
-                if (damping == 8f) assertTrue("Default tracking rebound <= 8.1%", -rawTrough <= rawPeak * .081f)
-                if (damping == 2f) assertTrue("Stored-2 tracking rebound <= 62%", -trough <= peak * .62f)
-                if (damping == 40f) assertTrue("Stored-40 tracking does not cross rest", trough >= -.000001f)
-                // The slowest tracking envelope decays at 3.127/s; 3 s keeps the original tolerance.
-                repeat(fps * 2) { body.advance(nextVelocity, (1f / fps).toDouble(), contact = 1f, damping = damping) }
+                assertTrue("Tracking rebound <= 8.1%", -rawTrough <= rawPeak * .081f)
+                repeat(fps * 2) { body.advance(nextVelocity, (1f / fps).toDouble(), contact = 1f) }
                 assertEquals("Steady tracking dissipates the impulse", 0f, body.strain, .00001f)
             }
     }
@@ -204,31 +200,25 @@ class GlassMomentumTest {
         }
     }
 
-    @Test fun springStepsFollowIndependentClosedFormAcrossSizesAndDampingSettings() {
-        for (side in listOf(44f, 120f, 140f, 160f)) for (damping in listOf(2f, 8f, 40f))
+    @Test fun springStepsFollowIndependentClosedFormAcrossSizes() {
+        for (side in listOf(44f, 120f, 140f, 160f))
             for (fps in listOf(30, 60, 120)) for (held in listOf(false, true)) {
                 val body = GlassMomentum().apply { spec = FlexSpec.dynamic(side) }
                 // Pressure exposes a channel directly and its nonzero target selects tracking.
-                repeat(fps * 8) { body.advance(0f, (1f / fps).toDouble(), pressure = -.1f, damping = damping) }
+                repeat(fps * 8) { body.advance(0f, (1f / fps).toDouble(), pressure = -.1f) }
                 body.finishSettlement()
                 val omega = 2 * PI / if (held) body.spec.trackingResponse else body.spec.response
-                val zeta = (if (held) body.spec.trackingDamping else body.spec.damping) * damping / 8
+                val zeta = (if (held) body.spec.trackingDamping else body.spec.damping).toDouble()
                 fun response(t: Double): Double {
-                    val a = zeta * omega
-                    return when {
-                        zeta < 1 -> { val b = omega * sqrt(1 - zeta * zeta)
-                            exp(-a * t) * (cos(b * t) + a / b * sin(b * t)) }
-                        zeta > 1 -> { val b = omega * sqrt(zeta * zeta - 1)
-                            ((1 + a / b) * exp((-a + b) * t) + (1 - a / b) * exp((-a - b) * t)) / 2 }
-                        else -> exp(-a * t) * (1 + a * t)
-                    }
+                    val a = zeta * omega; val b = omega * sqrt(1 - zeta * zeta)
+                    return exp(-a * t) * (cos(b * t) + a / b * sin(b * t))
                 }
-                body.advance(0f, 0.0, pressure = if (held) -.2f else 0f, damping = damping)
+                body.advance(0f, 0.0, pressure = if (held) -.2f else 0f)
                 repeat(fps * 2) {
-                    body.advance(0f, (1f / fps).toDouble(), pressure = if (held) -.2f else 0f, damping = damping)
+                    body.advance(0f, (1f / fps).toDouble(), pressure = if (held) -.2f else 0f)
                     val q = body.strain / -.1f
                     val expected = if (held) 2 - response((it + 1.0) / fps) else response((it + 1.0) / fps)
-                    assertEquals("side=$side damping=$damping fps=$fps held=$held frame=$it", expected, q.toDouble(), .055)
+                    assertEquals("side=$side fps=$fps held=$held frame=$it", expected, q.toDouble(), .055)
                 }
             }
     }
@@ -290,18 +280,16 @@ class GlassMomentumTest {
         assertTrue(body.settled)
     }
 
-    @Test fun contactFlattensDepthAndLowDampingReboundsWithoutLosingVolume() {
-        for (damping in listOf(2f, 8f, 40f)) {
-            val body = GlassMomentum()
-            repeat(180) { body.advance(0f, (1f / 60).toDouble(), contact = 1f, damping = damping) }
-            assertTrue(body.shape.thickness < 1f)
-            assertTrue(body.scaleX > 1f && body.scaleY > 1f)
-            repeat(720) {
-                body.advance(0f, (1f / 60).toDouble(), damping = damping)
-                assertEquals(1f, body.scaleX * body.scaleY * body.shape.thickness, .00001f)
-            }
-            assertTrue("All supported damping values sleep after settling", body.settled)
+    @Test fun contactFlattensDepthAndReboundsWithoutLosingVolume() {
+        val body = GlassMomentum()
+        repeat(180) { body.advance(0f, (1f / 60).toDouble(), contact = 1f) }
+        assertTrue(body.shape.thickness < 1f)
+        assertTrue(body.scaleX > 1f && body.scaleY > 1f)
+        repeat(720) {
+            body.advance(0f, (1f / 60).toDouble())
+            assertEquals(1f, body.scaleX * body.scaleY * body.shape.thickness, .00001f)
         }
+        assertTrue("The body sleeps after settling", body.settled)
     }
 
     @Test fun deformationPinsEitherContactingEdgeIncludingRebound() {
@@ -313,13 +301,13 @@ class GlassMomentumTest {
         }
     }
 
-    @Test fun invalidInputAndLiveDampingChangesKeepTheBodyFiniteAndContinuous() {
+    @Test fun invalidInputKeepsTheBodyFiniteAndContinuous() {
         val body = GlassMomentum()
-        repeat(10) { body.advance(3f, (1f / 60).toDouble(), contact = 1f, damping = 2f) }
+        repeat(10) { body.advance(3f, (1f / 60).toDouble(), contact = 1f) }
         val previous = body.shape
-        body.advance(0f, 0.0, contact = 1f, damping = 40f)
+        body.advance(0f, 0.0, contact = 1f)
         assertEquals(previous, body.shape)
-        body.advance(Float.NaN, (.5f).toDouble(), Float.NaN, Float.NaN, damping = 40f)
+        body.advance(Float.NaN, (.5f).toDouble(), Float.NaN, Float.NaN)
         assertTrue(body.scaleX.isFinite() && body.scaleY.isFinite() && body.shape.thickness.isFinite())
     }
 }

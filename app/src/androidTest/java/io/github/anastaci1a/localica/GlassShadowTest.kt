@@ -75,7 +75,7 @@ class GlassShadowTest {
         fun pixels(geometry: GlassShadowGeometry, bodies: List<RoundRect>) = androidx.compose.ui.graphics.ImageBitmap(160, 100).also {
             androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(androidx.compose.ui.unit.Density(1f), LayoutDirection.Ltr,
                 androidx.compose.ui.graphics.Canvas(it), androidx.compose.ui.geometry.Size(160f, 100f)) {
-                glassShadows(bodies.map { body -> body to 1f }, .8f, .6f, geometry)
+                glassShadows(bodies.map { body -> body to 1f }, .8f, geometry)
             }
         }.toPixelMap().buffer
         for (bodies in listOf(outlines[3], outlines[0], outlines[1])) {
@@ -93,7 +93,7 @@ class GlassShadowTest {
             androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
                 androidx.compose.ui.unit.Density(1f), LayoutDirection.Ltr,
                 androidx.compose.ui.graphics.Canvas(image), androidx.compose.ui.geometry.Size(120f, 100f)) {
-                glassShadows(listOf(body to 1f), .8f, .6f, cache)
+                glassShadows(listOf(body to 1f), .8f, cache)
             }
             return image
         }
@@ -126,8 +126,8 @@ class GlassShadowTest {
                     val receiver = if (mode == 0) null else field.receiver(
                         if (mode == 2) home.translate(androidx.compose.ui.geometry.Offset(400.dp.toPx(),0f)) else home,
                         30.dp.toPx(),size,1f,1f,shift,physicalSize=home.size)
-                    if (retainedMode) with(retained) { draw(listOf(body to 1f),1f,.6f,receiver) }
-                    else glassShadows(listOf(body to 1f),1f,.6f,geometry,receiver=receiver)
+                    if (retainedMode) with(retained) { draw(listOf(body to 1f),1f,receiver) }
+                    else glassShadows(listOf(body to 1f),1f,geometry,receiver=receiver)
                 })
         }
         val baseline = compose.onNodeWithTag("weighted-shadow").captureToImage().toPixelMap()
@@ -226,7 +226,7 @@ class GlassShadowTest {
                     val body = RoundRect(48.dp.toPx() + dx, 48.dp.toPx() + dx,
                         188.dp.toPx() + dx, 118.dp.toPx() + dx, radius)
                     val opacity = if (sample == 3) .2f else 1f
-                    if (!reference) glassShadows(listOf(body to opacity), .8f, .6f, geometry)
+                    if (!reference) glassShadows(listOf(body to opacity), .8f, geometry)
                     else {
                         // Generic union path at the same host origin, composited as one
                         // transparent field just like the primitive and retained paths.
@@ -296,14 +296,11 @@ class GlassShadowTest {
 
     @Test fun pageShadowEscapesTheClippedHeaderRow() {
         compose.setContent { LocalicaTheme {
-            CompositionLocalProvider(LocalGlassAppearance provides
-                io.github.anastaci1a.localica.navigation.GlassAppearance(shadowStrength = 1f)) {
-                EngineRecord { GlassShadowScope(Modifier.size(240.dp, 180.dp).background(Color.White).testTag("page-shadow")) {
-                    Box(Modifier.padding(top = 40.dp).fillMaxWidth().height(48.dp).clipToBounds(), contentAlignment = Alignment.Center) {
-                        LiquidGlassSurface(Modifier.size(100.dp, 48.dp)) {}
-                    }
-                } }
-            }
+            EngineRecord { StrongShadowScope(Modifier.size(240.dp, 180.dp).background(Color.White).testTag("page-shadow")) {
+                Box(Modifier.padding(top = 40.dp).fillMaxWidth().height(48.dp).clipToBounds(), contentAlignment = Alignment.Center) {
+                    LiquidGlassSurface(Modifier.size(100.dp, 48.dp)) {}
+                }
+            } }
         } }
         val pixels = compose.onNodeWithTag("page-shadow").captureToImage().toPixelMap()
         val d = pixels.width / 240f
@@ -353,10 +350,9 @@ class GlassShadowTest {
             val group = rememberShadowPlane()
             anchor = rememberGlassAnchor()
             flight = remember(anchor) { GlassPopupFlight(anchor) }
-            CompositionLocalProvider(LocalPageShadows provides group, LocalGlassAppearance provides
-                io.github.anastaci1a.localica.navigation.GlassAppearance(shadowStrength = 1f)) {
+            CompositionLocalProvider(LocalPageShadows provides group) {
                 Box(Modifier.size(240.dp, 160.dp).background(Color.White)
-                    .shadowPlaneHost(group, LocalGlassAppearance.current.shadowStrength, LocalGlassAppearance.current.shadowSpread).testTag("shadow-union"), contentAlignment = Alignment.Center) {
+                    .shadowPlaneHost(group, 1f).testTag("shadow-union"), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(104.dp, 52.dp).glassAnchor(anchor).pageGlassCaster())
                 }
             }
@@ -394,7 +390,7 @@ class GlassShadowTest {
                     Box(Modifier.size(220.dp, 170.dp).background(Color.White).testTag("padded-$actual"), Alignment.Center) {
                         if (actual) Box(Modifier.size(width, height)
                             .glassShadowOffset { IntOffset(x.roundToPx(), y.roundToPx()) }.glassShadowOpacity { alpha }
-                            .drawBehind { with(cache) { draw(listOf(RoundRect(0f, 0f, size.width, size.height, CornerRadius(radius.toPx())) to 1f), .8f, .6f) } }
+                            .drawBehind { with(cache) { draw(listOf(RoundRect(0f, 0f, size.width, size.height, CornerRadius(radius.toPx())) to 1f), .8f) } }
                             .drawBehind {
                                 // Match the reference primitive; clipped fills have different legacy edge coverage.
                                 drawRoundRect(Color.Red, cornerRadius = CornerRadius(radius.toPx()))
@@ -407,7 +403,7 @@ class GlassShadowTest {
                             // A full-scene reference has no surface-sized clipping layer.
                             drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height),
                                 androidx.compose.ui.graphics.Paint().apply { this.alpha = alpha })
-                            glassShadows(listOf(rect to 1f), .8f, .6f, geometry)
+                            glassShadows(listOf(rect to 1f), .8f, geometry)
                             drawRoundRect(Color.Red, androidx.compose.ui.geometry.Offset(rect.left, rect.top),
                                 androidx.compose.ui.geometry.Size(rect.width, rect.height), CornerRadius(radius.toPx()))
                             drawContext.canvas.restore()
@@ -467,10 +463,10 @@ class GlassShadowTest {
                         Box(Modifier.size(if (expanded) 130.dp else 90.dp, if (expanded) 70.dp else 44.dp)
                             .drawBehind {
                                 val bodies = listOf(RoundRect(0f, 0f, size.width, size.height, CornerRadius(radius.toPx())) to 1f)
-                                if (retained) with(retainedShadow) { draw(bodies, strength, .7f) }
+                                if (retained) with(retainedShadow) { draw(bodies, strength) }
                                 else
                                 glassShadows(listOf(RoundRect(0f, 0f, size.width, size.height, CornerRadius(radius.toPx())) to 1f),
-                                    strength, .7f, geometry)
+                                    strength, geometry)
                             })
                     }
                 }

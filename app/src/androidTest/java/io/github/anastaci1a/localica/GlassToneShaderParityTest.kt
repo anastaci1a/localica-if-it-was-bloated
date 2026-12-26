@@ -10,8 +10,8 @@ import org.junit.Assert.*
 import org.junit.Test
 import kotlin.math.abs
 
-/** #633: the production AGSL tone ([GlassColorShader]) matches the Kotlin [GlassTone] on the GPU, including the
- * trim limit above weight 2, and its rendered rows never reverse brightness. Runtime shaders need API 33. */
+/** #633: the production AGSL tone ([GlassColorShader]) matches the Kotlin [GlassTone] on the GPU, at every
+ * trim the contrast raise reaches, and its rendered rows never reverse brightness. Runtime shaders need API 33. */
 class GlassToneShaderParityTest {
     private val source = """
         uniform float3 tone;
@@ -25,10 +25,9 @@ class GlassToneShaderParityTest {
     @androidx.test.filters.SdkSuppress(minSdkVersion = 33)
     @Test fun shaderMatchesKotlinAtSamplePoints() {
         val tones = listOf(
-            GlassTone(.25f, 2f, false), GlassTone(.25f, 2f, true), GlassTone(.5f, 2f, true), GlassTone(.5f, 1f, false),
-            GlassTone(.5f, 1.5f, true), GlassTone(.3f, 3.7f, true), GlassTone(.3f, 3.7f, false),
-            GlassTone(.5f, 8f, true), GlassTone(.5f, 8f, false), GlassTone.mixed(.5f, 8f, .5f),
-            GlassTone(.1f, 8f, true), GlassTone(.125f, 8f, false), GlassTone(.4f, 5.5f, true), GlassTone.mixed(.35f, 6f, .3f))
+            GlassTone(.25f, false), GlassTone(.25f, true), GlassTone(.5f, true), GlassTone(.5f, false),
+            GlassTone(.3f, true), GlassTone(.3f, false), GlassTone.mixed(.5f, .5f),
+            GlassTone(.1f, true), GlassTone(.125f, false), GlassTone(.4f, true), GlassTone.mixed(.35f, .3f))
         val picture = Picture()
         val canvas = picture.beginRecording(256, tones.size)
         tones.forEachIndexed { row, tone ->
@@ -50,8 +49,8 @@ class GlassToneShaderParityTest {
             }
         }
         assertTrue(failures.take(20).joinToString("\n"), failures.isEmpty())
-        // The limit is applied by the shader itself: at weight 8 white maps to 7/8, not to 1 − .5.
-        val white = android.graphics.Color.red(rendered.getPixel(255, tones.indexOf(GlassTone(.5f, 8f, true))))
-        assertEquals(.875f * 255f, white.toFloat(), 1.5f)
+        // Named apart from the Kotlin curve: the full trim takes white halfway down.
+        val white = android.graphics.Color.red(rendered.getPixel(255, tones.indexOf(GlassTone(.5f, true))))
+        assertEquals(.5f * 255f, white.toFloat(), 1.5f)
     }
 }

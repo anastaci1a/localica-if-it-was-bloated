@@ -57,7 +57,7 @@ class NativeShadowFieldConformanceTest {
                             CornerRadius(20.dp.toPx())) to 1f
                     }
                     // Bare on-screen control only. The independent reference never calls this kernel.
-                    glassShadows(bodies, 1f, 1f, GlassShadowGeometry(), excludeInterior = false)
+                    glassShadows(bodies, 1f, GlassShadowGeometry(), excludeInterior = false)
                 })
             }
         }

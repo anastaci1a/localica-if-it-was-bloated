@@ -119,7 +119,7 @@ private fun shadowMarkerMatches(image: androidx.compose.ui.graphics.ImageBitmap,
 internal data class ShadowDrawState(val sequence: Long, val epoch: Long,
     val bodies: List<Pair<androidx.compose.ui.geometry.RoundRect, Float>> = emptyList(),
     val background: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.White,
-    val scaleX: Float = 1f, val scaleY: Float = 1f, val strength: Float = 1f, val spread: Float = 1f,
+    val scaleX: Float = 1f, val scaleY: Float = 1f, val strength: Float = 1f, val spread: Float = .6f,
     val receiver: io.github.anastaci1a.localica.ui.engine.GlassShadowReceiver? = null,
     val exclusion: ShadowExclusionState? = null)
 internal data class ShadowExclusionState(val bodies: List<androidx.compose.ui.geometry.RoundRect>,

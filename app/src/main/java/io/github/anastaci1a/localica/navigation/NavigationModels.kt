@@ -108,21 +108,6 @@ enum class GlassRendererMode(val label: String) {
     }
 }
 
-const val GlassBlurDefault = .2f
-data class GlassAppearance(
-    val blur: Float = GlassBlurDefault,
-    val whiteTint: Float = .06f,
-    val shadowStrength: Float = .12f,
-    val shadowSpread: Float = .6f,
-    val contrast: Float = .25f,
-    val tabBlur: Float = .3f,
-    val tabWhiteTint: Float = .16f,
-    val shapeDamping: Float = 8f,
-    val depth: Float = 1.35f,
-    val contrastWeight: Float = 2f,
-    val controlExpansion: Float = 1.75f,
-)
-
 enum class ArtworkAction(val label: String) {
     Lyrics("Toggle lyrics"), Menu("Show artwork menu"), View("View artwork"), Change("Change artwork"), None("Do nothing")
 }
@@ -130,8 +115,3 @@ enum class ArtworkAction(val label: String) {
 enum class ArtworkLayout(val label: String) { FullBackground("Full-background artwork"), Floating("Floating artwork with matte background") }
 
 enum class ArtworkTransition(val label: String) { BlurThrough("Blur through"), Carousel("Carousel") }
-
-/** Adaptive-contrast brightness weighting (#633): 1 is even. Weights above 1/trim limit
- * the effective trim (see effectiveGlassTrim), so every weight keeps brightness ordered. */
-const val GlassContrastWeightMin = 1f
-const val GlassContrastWeightMax = 8f

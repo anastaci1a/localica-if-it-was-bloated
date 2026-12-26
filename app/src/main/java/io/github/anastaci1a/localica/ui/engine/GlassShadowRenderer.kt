@@ -4,6 +4,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
@@ -98,14 +99,19 @@ internal fun glassShadowRingAlpha(index: Int, count: Int, strength: Float): Floa
         (255f * (next - previous) / (255 - previous)).roundToInt() / 255f
 }
 
+/** The furthest ring. The sum keeps its exact float; 20.8f lies one step below it. */
+internal val GlassShadowReach: Dp = (4f + .6f * 28f).dp
+/** The reach with the field's 2 dp downward shift: the room one shadow needs. */
+internal val GlassShadowExtent: Dp = GlassShadowReach + 2.dp
+
 /** Draw the union once: neighboring shadows never accumulate opacity. */
-internal fun DrawScope.glassShadows(bodies: List<Pair<RoundRect, Float>>, strength: Float, spread: Float, cache: GlassShadowGeometry,
+internal fun DrawScope.glassShadows(bodies: List<Pair<RoundRect, Float>>, strength: Float, cache: GlassShadowGeometry,
     excludeInterior: Boolean = true, receiver: GlassShadowReceiver? = null,
     exclusion: GlassShadowExclusion? = null, exclusionTranslation: Offset = Offset.Zero, color: Color = Color.Black,
     rasterizing: Boolean = false) {
     if (strength <= 0f || bodies.isEmpty()) return
     val opacity = bodies.maxOf { it.second }.coerceIn(0f, 1f)
-    val reach = (4f + spread * 28f).dp.toPx()
+    val reach = GlassShadowReach.toPx()
     val shift = 2.dp.toPx()
     val outlines = bodies.map { it.first }
     val response = receiver?.takeIf { glassReceiverTouchesShadow(it,outlines,reach,shift) }
@@ -182,9 +188,9 @@ internal fun DrawScope.glassShadows(bodies: List<Pair<RoundRect, Float>>, streng
     if (excludeInterior) clipPath(cache.body, ClipOp.Difference) { field() } else field()
 }
 /** Paths and round rectangles share the same optical field and live/raster handoff. */
-private fun DrawScope.glassPathShadow(path: Path, strength: Float, spread: Float, color: Color,
+private fun DrawScope.glassPathShadow(path: Path, strength: Float, color: Color,
     excludeInterior: Boolean, rasterizing: Boolean = false) {
-    val reach = (4f + spread * 28f).dp.toPx()
+    val reach = GlassShadowReach.toPx()
     val shift = 2.dp.toPx()
     val count = glassShadowRingCount(reach)
     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -217,50 +223,50 @@ private fun DrawScope.glassPathShadow(path: Path, strength: Float, spread: Float
 internal class RetainedGlassShadow(private val scope: CoroutineScope) {
     private val geometry = GlassShadowGeometry()
     private data class Key(val bodies: List<Pair<RoundRect, Float>>, val strength: Float,
-        val spread: Float, val density: Float, val color: Color, val path: Path? = null)
+        val density: Float, val color: Color, val path: Path? = null)
     private data class Raster(val key: Key, val image: ImageBitmap, val inset: Offset)
     private var requested: Key? = null
     private var preparation: Job? = null
     private var raster by mutableStateOf<Raster?>(null)
     var rasterizations = 0; private set
-    fun DrawScope.draw(bodies: List<Pair<RoundRect, Float>>, strength: Float, spread: Float,
+    fun DrawScope.draw(bodies: List<Pair<RoundRect, Float>>, strength: Float,
         receiver: GlassShadowReceiver? = null, exclusion: GlassShadowExclusion? = null, color: Color = Color.Black) {
         if (bodies.isEmpty() || strength <= 0f) return
         // Software textures change the nonlinear popup/home receiver response.
         // Keep it native and in the caller's coordinates: normalizing a fractional
         // origin also changes legacy clip coverage around an offscreen layer.
         if (receiver != null && glassReceiverTouchesShadow(receiver, bodies.map { it.first },
-                (4f + spread * 28f).dp.toPx(), 2.dp.toPx())) {
-            glassShadows(bodies, strength, spread, geometry, receiver = receiver, exclusion = exclusion, color = color)
+                GlassShadowReach.toPx(), 2.dp.toPx())) {
+            glassShadows(bodies, strength, geometry, receiver = receiver, exclusion = exclusion, color = color)
             return
         }
         val origin = Offset(bodies.minOf { it.first.left }, bodies.minOf { it.first.top })
         val normalized = bodies.map { (r, alpha) -> RoundRect(r.left - origin.x, r.top - origin.y,
             r.right - origin.x, r.bottom - origin.y, r.topLeftCornerRadius, r.topRightCornerRadius,
             r.bottomRightCornerRadius, r.bottomLeftCornerRadius) to alpha }
-        val key = Key(normalized, strength, spread, density, color)
+        val key = Key(normalized, strength, density, color)
         drawNormalized(key,origin,exclusion)
     }
     /** The field's normalized path is immutable until its input changes. Translation is free. */
-    fun DrawScope.draw(path: Path, origin: Offset, strength: Float, spread: Float, color: Color = Color.Black) {
+    fun DrawScope.draw(path: Path, origin: Offset, strength: Float, color: Color = Color.Black) {
         if (strength <= 0f || path.isEmpty) return
-        drawNormalized(Key(emptyList(),strength,spread,density,color,path),origin,null)
+        drawNormalized(Key(emptyList(),strength,density,color,path),origin,null)
     }
     private fun DrawScope.drawNormalized(key: Key,origin: Offset,exclusion: GlassShadowExclusion?) {
         val normalized = key.bodies
-        val strength = key.strength; val spread = key.spread; val color = key.color
+        val strength = key.strength; val color = key.color
         val outline = key.path
         val bounds = outline?.getBounds() ?: Rect(0f,0f,normalized.maxOf { it.first.right },normalized.maxOf { it.first.bottom })
         fun DrawScope.paintShadow(excludeInterior: Boolean, rasterizing: Boolean = false) {
             if (outline == null) {
-                if (rasterizing) glassShadows(normalized,strength,spread,GlassShadowGeometry(),excludeInterior = false,color = color,rasterizing = true)
-                else glassShadows(normalized,strength,spread,geometry,exclusion = exclusion,exclusionTranslation = -origin,color = color)
-            } else glassPathShadow(outline,strength,spread,color,excludeInterior,rasterizing)
+                if (rasterizing) glassShadows(normalized,strength,GlassShadowGeometry(),excludeInterior = false,color = color,rasterizing = true)
+                else glassShadows(normalized,strength,geometry,exclusion = exclusion,exclusionTranslation = -origin,color = color)
+            } else glassPathShadow(outline,strength,color,excludeInterior,rasterizing)
         }
         if (key != requested) {
             requested = key
             preparation?.cancel()
-            val padding = (4f + spread * 28f).dp.toPx() + 2.dp.toPx() + 2f
+            val padding = GlassShadowReach.toPx() + 2.dp.toPx() + 2f
             val inset = Offset(floor(bounds.left-padding), floor(bounds.top-padding))
             val extent = IntSize(ceil(bounds.right + padding - inset.x).toInt(),
                 ceil(bounds.bottom + padding - inset.y).toInt())
@@ -289,7 +295,7 @@ internal class RetainedGlassShadow(private val scope: CoroutineScope) {
         // A neighbor exclusion exists only while the popup is near its shared home.
         val prepared = raster?.takeIf { it.key == key && exclusion == null }
         if (prepared != null) translate(origin.x, origin.y) {
-            if (outline == null) geometry.update(normalized.map { it.first }, (4f + spread * 28f).dp.toPx(), 2.dp.toPx(), needRings = false)
+            if (outline == null) geometry.update(normalized.map { it.first }, GlassShadowReach.toPx(), 2.dp.toPx(), needRings = false)
             // Keep the cutout in the destination renderer. Baking a software clip
             // would change edge coverage when a fractional-position shadow moves.
             clipPath(outline ?: geometry.body, ClipOp.Difference) {

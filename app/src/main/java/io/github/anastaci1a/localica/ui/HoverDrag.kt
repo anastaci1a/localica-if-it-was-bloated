@@ -60,8 +60,8 @@ internal fun HoverDragCard(modifier: Modifier, frame: HoverCardFrame, backing: F
         Box(Modifier.matchParentSize().graphicsLayer { alpha = frame.alpha().coerceIn(0f, 1f) }.drawWithContent {
             val geometry = frame.geometry()
             with(group.surface(listOf(0), flatColor != null)) {
-                drawShadow(listOf(geometry.lifted.contour to 1f), .22f * liftStyle.strength * stackShadow(),
-                    liftStyle.spread, color = liftStyle.color)
+                drawShadow(listOf(geometry.lifted.contour to 1f), .22f * GlassShadowStrength * stackShadow(),
+                    color = liftStyle.color)
             }
             drawHoverGroup(group, listOf(geometry), { _, _ -> 1f }, backing, location, Build.VERSION.SDK_INT >= 33,
                 density, direction, MediaSelectionGap.toPx(), sampleOffset = frame.sampleShift(), shadow = false, lift = liftStyle,

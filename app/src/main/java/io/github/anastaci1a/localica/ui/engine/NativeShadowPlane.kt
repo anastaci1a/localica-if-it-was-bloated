@@ -7,7 +7,6 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalView
 import android.view.View
 import kotlinx.coroutines.CoroutineStart
@@ -21,7 +20,7 @@ import kotlinx.coroutines.flow.*
 /** The canonical field is projected into physical host coordinates. Shared source
  * fields deform the body and keep ring widths in device pixels; private fields
  * inherit their control's draw transform. The same distinction survives transfer. */
-internal class NativeSurfaceField(private val plane: ShadowPlane,private val node: SurfaceNode,private val cache: RetainedGlassShadow,private val spread: Float) {
+internal class NativeSurfaceField(private val plane: ShadowPlane,private val node: SurfaceNode,private val cache: RetainedGlassShadow) {
     private var frame=ShapeFrame(emptyList(),Rect.Zero,0f,GlassStrain.None)
     internal fun frame()=frame
     fun draw(scope: androidx.compose.ui.graphics.drawscope.ContentDrawScope,opacity: Float,strength: Float,radius: Float,
@@ -33,7 +32,7 @@ internal class NativeSurfaceField(private val plane: ShadowPlane,private val nod
         val alpha=opacity.coerceIn(0f,1f)
         if(alpha<=0f) return@with
         val scaled=node.fieldInheritsBodyScale
-        val pad=(6f+28f*spread).dp.toPx()+2f
+        val pad=GlassShadowExtent.toPx()+2f
         val layer=alpha<1f
         if(layer) {
             val footprint=Rect(presented.left-pad*(if(scaled) sx else 1f),presented.top-pad*(if(scaled) sy else 1f),
@@ -43,18 +42,18 @@ internal class NativeSurfaceField(private val plane: ShadowPlane,private val nod
         try {
             if(node.owns(plane)) {
                 if(scaled) translate(left=shift) { scale(sx,sy) {
-                    with(cache) { draw(listOf(RoundRect(Rect(Offset.Zero,size),CornerRadius(corner)) to 1f),strength,spread,receiver,exclusion) }
-                } } else with(cache) { draw(node.frameOn(plane).bodies.map { it to 1f },strength,spread,receiver,exclusion) }
+                    with(cache) { draw(listOf(RoundRect(Rect(Offset.Zero,size),CornerRadius(corner)) to 1f),strength,receiver,exclusion) }
+                } } else with(cache) { draw(node.frameOn(plane).bodies.map { it to 1f },strength,receiver,exclusion) }
             }
             content()
         } finally { if(layer) drawContext.canvas.restore() }
     }
 }
 
-@Composable internal fun rememberNativeSurfaceField(plane: ShadowPlane,surface: SurfaceView,spread: Float): NativeSurfaceField {
+@Composable internal fun rememberNativeSurfaceField(plane: ShadowPlane,surface: SurfaceView): NativeSurfaceField {
     val node=surface as SurfaceNode
     val cache=rememberGlassShadow()
-    val value=remember(plane,node,cache,spread) { NativeSurfaceField(plane,node,cache,spread) }
+    val value=remember(plane,node,cache) { NativeSurfaceField(plane,node,cache) }
     val view=LocalView.current
     SideEffect { plane.view=view }
     DisposableEffect(plane,node,value) { node.project(plane,value::frame); onDispose { node.project(plane,null) } }

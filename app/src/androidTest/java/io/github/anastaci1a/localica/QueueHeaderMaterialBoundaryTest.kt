@@ -28,6 +28,7 @@ import io.github.anastaci1a.localica.library.Track
 import io.github.anastaci1a.localica.navigation.*
 import io.github.anastaci1a.localica.queue.*
 import io.github.anastaci1a.localica.ui.*
+import io.github.anastaci1a.localica.ui.engine.rememberShadowPlane
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -40,14 +41,13 @@ import kotlin.math.floor
 import kotlin.math.max
 
 /** Queue shadow attribution control, NOT a seam fix or an optical acceptance test.
- * Exactly TWO original native activity-window copies: ordinary nonzero strength, then 0.
- * Both states provide the strength to the Queue screen, so changing it cannot switch composition branches.
+ * Exactly TWO original native activity-window copies: ordinary shadows, then none.
+ * The second state registers them on a plane that no host draws, so it cannot switch composition branches.
  * No material/geometry change,
  * extra source readback, capture retry, pixel-driven readiness or optical pass/fail threshold.
  * Native draw/owner state is not atomic with PixelCopy and does not attest GPU/raster consumption. */
 class QueueHeaderMaterialBoundaryTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
-    private val appearance = GlassAppearance()
     private val tracks = (1..18).map { Track("queue-boundary:$it", "Boundary song $it",
         artist = "Boundary artist", fileName = "$it.mp3", relativePath = "$it.mp3") }
     private val queue = QueueEdits.create(tracks, 0, "Boundary queue")
@@ -55,24 +55,22 @@ class QueueHeaderMaterialBoundaryTest {
     private val library = LibraryUiState(LibrarySnapshot(tracks = tracks), loading = false)
     private val selection = SessionSelection()
     private val progress = Animatable(1f)
-    private var strength by mutableFloatStateOf(appearance.shadowStrength)
+    private var shadowed by mutableStateOf(true)
     private var mounted by mutableStateOf(true)
     private lateinit var root: View
     private lateinit var backing: FrostedBackdrop
     private lateinit var material: FrostedBackdrop
     private lateinit var host: GlassDialogs
     private var scene: BrowseBackdropScene? = null
-    private var ambient: GlassAppearance? = null
     private var settledCallbacks = 0
     private var minimizeCallbacks = 0
-    private data class Draw(val count: Int, val uptime: Long, val requestedStrength: Float)
+    private data class Draw(val count: Int, val uptime: Long, val shadowed: Boolean)
     private val drawn = AtomicReference<Draw?>()
     private lateinit var output: File
     private val records = JSONArray()
     private var copies = 0
 
     @Test fun ordinaryAndZeroShadowsRetainOwnersAndRecordPairedBoundaryBands() {
-        assertTrue("Ordinary control is known nonzero, not an already-disabled comparison", appearance.shadowStrength > 0f)
         val context = compose.activity
         output = File(requireNotNull(context.getExternalFilesDir(null)), "queue-header-boundary/api${Build.VERSION.SDK_INT}-${SystemClock.uptimeMillis()}")
         assertTrue(output.mkdirs())
@@ -81,7 +79,7 @@ class QueueHeaderMaterialBoundaryTest {
         }
         val tree = compose.runOnUiThread { compose.activity.window.decorView.viewTreeObserver }
         val listener = ViewTreeObserver.OnDrawListener {
-            drawn.set(Draw((drawn.get()?.count ?: 0) + 1, SystemClock.uptimeMillis(), strength))
+            drawn.set(Draw((drawn.get()?.count ?: 0) + 1, SystemClock.uptimeMillis(), shadowed))
         }
         var first: Bitmap? = null
         var second: Bitmap? = null
@@ -96,7 +94,7 @@ class QueueHeaderMaterialBoundaryTest {
                 val view = LocalView.current
                 val ordinaryHost = requireNotNull(LocalGlassDialogs.current)
                 SideEffect { backing = source; root = view; host = ordinaryHost }
-                CompositionLocalProvider(LocalFrostedBackdrop provides source, LocalGlassAppearance provides appearance,
+                CompositionLocalProvider(LocalFrostedBackdrop provides source,
                     LocalSessionSelection provides selection,
                     LocalBrowseBackdropObserver provides { value, present ->
                         if (present) scene = value else if (scene === value) scene = null
@@ -107,11 +105,11 @@ class QueueHeaderMaterialBoundaryTest {
                         PlayerClippedOverlay({ 1f }, 80.dp) {
                             QueueSurface(progress, InterfaceSettings(), { settledCallbacks++ }) {
                                 val currentMaterial = requireNotNull(LocalFrostedBackdrop.current)
-                                val outsideHeader = LocalGlassAppearance.current
-                                SideEffect { material = currentMaterial; ambient = outsideHeader }
+                                val undrawn = rememberShadowPlane()
+                                SideEffect { material = currentMaterial }
                                 Box(Modifier.weight(1f)) {
                                     CompositionLocalProvider(LocalBrowseObscuredInset provides 0.dp,
-                                        LocalGlassAppearance provides appearance.copy(shadowStrength = strength)) {
+                                        LocalSurfaceShadows provides if (shadowed) null else undrawn) {
                                         QueueScreen(state, null, library, onMinimize = { minimizeCallbacks++ },
                                             playerOpen = false)
                                     }
@@ -124,12 +122,12 @@ class QueueHeaderMaterialBoundaryTest {
             contentInstalled = true
             compose.waitUntil(5000) { compose.onAllNodesWithTag("media-${queue.entries.first().id}").fetchSemanticsNodes().size == 1 }
             compose.onNodeWithTag("media-${queue.entries.first().id}").assertIsDisplayed()
-            awaitDraw(after = 0, expected = appearance.shadowStrength)
+            awaitDraw(after = 0, expected = true)
             val ordinary = geometry()
             first = capture("ordinary-header", ordinary)
             val previousDraw = requireNotNull(drawn.get()).count
-            compose.runOnIdle { strength = 0f }
-            awaitDraw(after = previousDraw, expected = 0f)
+            compose.runOnIdle { shadowed = false }
+            awaitDraw(after = previousDraw, expected = false)
             val noHeaderShadow = geometry()
             assertSameOwnersAndGeometry(ordinary, noHeaderShadow)
             second = capture("zero-shadow", noHeaderShadow)
@@ -160,7 +158,7 @@ class QueueHeaderMaterialBoundaryTest {
         }
     }
 
-    private fun awaitDraw(after: Int, expected: Float) {
+    private fun awaitDraw(after: Int, expected: Boolean) {
         compose.waitForIdle()
         compose.awaitExpectedWindowFocus(compose.onNodeWithTag("queue-surface"))
         compose.waitUntil(5000) { compose.runOnUiThread {
@@ -171,7 +169,7 @@ class QueueHeaderMaterialBoundaryTest {
             val parentMaterialReady = Build.VERSION.SDK_INT >= 33 ||
                 backing.fallback != null && material.snapshot != null && page?.source?.snapshot != null
             root.isAttachedToWindow && root.isLaidOut && root.hasWindowFocus() && !root.isLayoutRequested &&
-                draw != null && draw.count > after && draw.requestedStrength == expected &&
+                draw != null && draw.count > after && draw.shadowed == expected &&
                 backing.recorded && material.recorded && page?.source?.recorded == true &&
                 page.layers.size == 1 && page.layers.single().source.recorded &&
                 // Existing producer admission only; never sample a pixel or request a new readback.
@@ -192,7 +190,6 @@ class QueueHeaderMaterialBoundaryTest {
             assertEquals(0, minimizeCallbacks)
             assertTrue(host.entries.isEmpty())
             assertTrue(selection.entries.isEmpty())
-            assertEquals("Ambient material settings outside the Queue screen remain identical", appearance, ambient)
             assertSame(backing, material.parent)
             assertSame(material, requireNotNull(scene).source.parent)
         }
@@ -272,7 +269,7 @@ class QueueHeaderMaterialBoundaryTest {
         val screen = IntArray(2).also(root::getLocationOnScreen)
         val draw = drawn.get()
         JSONObject().put("uptime", SystemClock.uptimeMillis()).put("nonAtomicWithPixelCopy", true)
-            .put("requestedStrength", strength).put("unchangedAmbientAppearance", ambient.toString())
+            .put("shadowed", shadowed)
             .put("rootIdentity", id(root)).put("windowIdentity", id(compose.activity.window)).put("tokenIdentity", id(root.windowToken))
             .put("rootOriginOnScreen", JSONArray(screen.toList())).put("rootOriginInWindow", point(g.rootOriginInWindow))
             .put("windowSize", JSONArray(listOf(compose.activity.window.decorView.width, compose.activity.window.decorView.height)))
@@ -365,9 +362,8 @@ class QueueHeaderMaterialBoundaryTest {
     private fun writeManifest(status: String, failure: String? = null) {
         File(output, "manifest.json").writeText(JSONObject().put("status", status).put("failure", failure ?: JSONObject.NULL)
             .put("api", Build.VERSION.SDK_INT).put("declaredCaptures", 2).put("copyAttempts", copies).put("records", records)
-            .put("ordinaryShadowStrength", appearance.shadowStrength).put("ordinaryAppearance", appearance.toString())
             .put("fixture", "Real QueueSurface + QueueScreen + PlayerClippedOverlay, open Animatable endpoint, fixed 18-occurrence queue, ordinary selection/host, controller absent and unchanged; opaque 0xFF8099AA recorded backdrop")
-            .put("control", "Both states provide the strength to the Queue screen, normal then 0. Outer drawer appearance unchanged.")
+            .put("control", "Hosted shadows, then the same casters on a plane that no host draws. Outer drawer unchanged.")
             .put("boundary", "Measured viewport recording origin plus independent common ancestor/header control/Search/list layout bounds; no fixed y. Numeric CSV only after BOTH original images are retained.")
             .put("limits", "No optical seam-fix/pass threshold. No physical presentation, native source/raster-consumption or private pointer-dispatch proof. Owner snapshots are non-atomic with PixelCopy. Production source readbacks only; none requested by test.")
             .toString(2))

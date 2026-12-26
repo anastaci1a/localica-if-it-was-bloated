@@ -206,13 +206,12 @@ class GlassMorphTest {
             var open by mutableStateOf(false)
             lateinit var anchor: GlassAnchor
             compose.setContent { EngineTheme(reduced = true) {
-                CompositionLocalProvider(LocalReducedMotion provides true, LocalGlassAppearance provides
-                    io.github.anastaci1a.localica.navigation.GlassAppearance(shadowStrength = 1f)) {
-                    Box(Modifier.fillMaxSize().background(Color(0xFF808080))) {
+                CompositionLocalProvider(LocalReducedMotion provides true) {
+                    Box(Modifier.fillMaxSize().background(Color.White)) {
                         anchor = rememberGlassAnchor()
                         Box(Modifier.align(Alignment.BottomEnd)
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.End))
-                            .padding(32.dp).size(64.dp).glassAnchor(anchor).background(Color(0xFF808080)))
+                            .padding(32.dp).size(64.dp).glassAnchor(anchor).background(Color.White))
                         GlassMorphPopup(open, anchor, { open = false }, GlassPlacement.Center) {
                             Box(Modifier.fillMaxWidth().height(180.dp)) { Text("Synthetic origin receiver") }
                         }
@@ -220,22 +219,24 @@ class GlassMorphTest {
                 }
             } }
             val automation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
-            var lastCenter = -1
+            var lastWall = -1
             var lastOutside = -1
-            var referenceCenter = -1
-            fun centerRed(): Int {
+            var referenceWall = -1
+            // The darkest wall of the well. White moves by two levels here and by one at its center.
+            fun wall() = anchor.bounds.center - Offset(anchor.bounds.width, anchor.bounds.height) * .2f
+            fun wallRed(): Int {
                 val image = requireNotNull(automation.takeScreenshot())
-                try { return android.graphics.Color.red(image.getPixel(anchor.bounds.center.x.toInt(),anchor.bounds.center.y.toInt())).also { lastCenter = it } }
+                try { return android.graphics.Color.red(image.getPixel(wall().x.toInt(),wall().y.toInt())).also { lastWall = it } }
                 finally { image.recycle() }
             }
             fun shadeDelta(): Int {
                 val image = requireNotNull(automation.takeScreenshot())
                 try {
-                    val y = anchor.bounds.center.y.toInt()
-                    val center = android.graphics.Color.red(image.getPixel(anchor.bounds.center.x.toInt(),y))
+                    val y = wall().y.toInt()
+                    val shaded = android.graphics.Color.red(image.getPixel(wall().x.toInt(),y))
                     val outside = android.graphics.Color.red(image.getPixel((anchor.bounds.left-16).toInt(),y))
-                    lastCenter = center; lastOutside = outside
-                    return outside-center // Cancel the modal scrim, measuring only local shading.
+                    lastWall = shaded; lastOutside = outside
+                    return outside-shaded // Cancel the modal scrim, measuring only local shading.
                 } finally { image.recycle() }
             }
             fun saveReceiver(stage: String) {
@@ -253,7 +254,7 @@ class GlassMorphTest {
                 catch (failure: Throwable) {
                     val state = "stage=$stage hidden=${anchor.hidden} modal=${anchor.modalPresent} " +
                         "progress=${anchor.contact.expansion.value} running=${anchor.contact.expansion.isRunning} " +
-                        "bounds=${anchor.bounds} reference=$referenceCenter center=$lastCenter outside=$lastOutside " +
+                        "bounds=${anchor.bounds} reference=$referenceWall wall=$lastWall outside=$lastOutside " +
                         "clock=${compose.mainClock.currentTime}"
                     android.util.Log.e("GlassWellProbe", state, failure)
                     try {
@@ -264,11 +265,11 @@ class GlassMorphTest {
                     } catch (captureFailure: Throwable) { failure.addSuppressed(captureFailure) }
                     throw failure
                 }
-                android.util.Log.i("GlassWellProbe", "end=$stage clock=${compose.mainClock.currentTime} center=$lastCenter outside=$lastOutside")
+                android.util.Log.i("GlassWellProbe", "end=$stage clock=${compose.mainClock.currentTime} wall=$lastWall outside=$lastOutside")
             }
             compose.waitForIdle()
             // Compose idleness is not a native presentation receipt. Verify the
-            // explicitly opaque fixture gray, then retain THAT SAME sampled frame.
+            // explicitly opaque fixture white, then retain THAT SAME sampled frame.
             // This strengthens initial readiness; restoration tolerances stay exact.
             var baseline: android.graphics.Bitmap? = null
             try {
@@ -276,12 +277,11 @@ class GlassMorphTest {
                     val image = requireNotNull(automation.takeScreenshot())
                     var retained = false
                     try {
-                        val bounds = anchor.bounds
-                        val y = bounds.center.y.toInt()
-                        val center = image.getPixel(bounds.center.x.toInt(), y)
-                        val outside = image.getPixel((bounds.left - 16).toInt(), y)
-                        if (center == android.graphics.Color.rgb(128, 128, 128) && outside == center) {
-                            referenceCenter = android.graphics.Color.red(center)
+                        val y = wall().y.toInt()
+                        val covered = image.getPixel(wall().x.toInt(), y)
+                        val outside = image.getPixel((anchor.bounds.left - 16).toInt(), y)
+                        if (covered == android.graphics.Color.WHITE && outside == covered) {
+                            referenceWall = android.graphics.Color.red(covered)
                             baseline = image
                             retained = true
                             true
@@ -295,23 +295,26 @@ class GlassMorphTest {
                         assertTrue(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
                     }
             } finally { baseline?.recycle() }
-            val original = referenceCenter
+            val original = referenceWall
             compose.runOnIdle { open = true }
-            awaitReceiver("first-visible-shade") { anchor.hidden && anchor.modalPresent && shadeDelta() > 2 }
+            awaitReceiver("first-visible-shade") { anchor.hidden && anchor.modalPresent && shadeDelta() >= 1 }
             awaitReceiver("first-settled") { anchor.contact.expansion.value == 1f && !anchor.contact.expansion.isRunning }
             val firstShade = shadeDelta()
             saveReceiver("open")
             compose.runOnIdle { open = false }
-            awaitReceiver("first-restored") { !anchor.hidden && !anchor.modalPresent && kotlin.math.abs(centerRed()-original) <= 1 }
-            // A second modal lifecycle must reuse the same physical origin, not stack receivers.
-            compose.runOnIdle { open = true }
-            awaitReceiver("second-visible-shade") { anchor.hidden && anchor.modalPresent && shadeDelta() > 2 }
-            awaitReceiver("second-settled") { anchor.contact.expansion.value == 1f && !anchor.contact.expansion.isRunning }
-            val second = shadeDelta()
-            assertTrue("A single subtle receiver, not cumulative darkening: first=$firstShade second=$second",
-                second <= 12 && kotlin.math.abs(second-firstShade) <= 2)
-            compose.runOnIdle { open = false }
-            awaitReceiver("second-restored") { !anchor.hidden && !anchor.modalPresent && kotlin.math.abs(centerRed()-original) <= 1 }
+            awaitReceiver("first-restored") { !anchor.hidden && !anchor.modalPresent && kotlin.math.abs(wallRed()-original) <= 1 }
+            // Later modal lifecycles must reuse the same physical origin, not stack receivers.
+            // One receiver is worth two levels, so four stacked ones are far outside the limits.
+            for (cycle in listOf("second", "third", "fourth")) {
+                compose.runOnIdle { open = true }
+                awaitReceiver("$cycle-visible-shade") { anchor.hidden && anchor.modalPresent && shadeDelta() >= 1 }
+                awaitReceiver("$cycle-settled") { anchor.contact.expansion.value == 1f && !anchor.contact.expansion.isRunning }
+                val shade = shadeDelta()
+                assertTrue("A single subtle receiver, not cumulative darkening: first=$firstShade $cycle=$shade",
+                    shade <= 3 && kotlin.math.abs(shade-firstShade) <= 1)
+                compose.runOnIdle { open = false }
+                awaitReceiver("$cycle-restored") { !anchor.hidden && !anchor.modalPresent && kotlin.math.abs(wallRed()-original) <= 1 }
+            }
     }
 
     @Test fun cancelledShapeClockRetainsItsBodyUntilANewOwnerFinishesNormally() {
@@ -349,9 +352,7 @@ class GlassMorphTest {
         lateinit var outsidePlane: io.github.anastaci1a.localica.ui.engine.ShadowPlane
         compose.setContent { LocalicaTheme { EngineRecord {
             outsidePlane = io.github.anastaci1a.localica.ui.engine.rememberShadowPlane()
-            CompositionLocalProvider(LocalGlassAppearance provides
-                io.github.anastaci1a.localica.navigation.GlassAppearance(shadowStrength = 1f),
-                LocalSurfaceShadows provides outsidePlane, LocalPageShadows provides outsidePlane) {
+            CompositionLocalProvider(LocalSurfaceShadows provides outsidePlane, LocalPageShadows provides outsidePlane) {
                 GlassMorphPopup(true, rememberGlassAnchor(), {}, fitContent = false) {
                     popupView = androidx.compose.ui.platform.LocalView.current
                     Box(Modifier.fillMaxWidth().height(180.dp).background(Color.White).testTag("moving-shadow-scene")) {
@@ -443,21 +444,18 @@ class GlassMorphTest {
             modalWindow.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
     }
 
-    @Test fun returnedTriggerKeepsTheSameLowDampingRebound() {
+    @Test fun returnedTriggerKeepsTheSameRebound() {
         var open by mutableStateOf(false)
         lateinit var anchor: GlassAnchor
         var popupView: android.view.View? = null
         compose.setContent { LocalicaTheme {
-            CompositionLocalProvider(LocalGlassAppearance provides
-                io.github.anastaci1a.localica.navigation.GlassAppearance(shapeDamping = 2f)) {
-                Box(Modifier.fillMaxSize()) {
-                    anchor = rememberGlassAnchor()
-                    LiquidGlassSurface(Modifier.align(Alignment.BottomEnd).padding(24.dp)
-                        .size(CompactControlSize).glassAnchor(anchor)) { }
-                    GlassMorphPopup(open, anchor, { open = false }) {
-                        popupView = androidx.compose.ui.platform.LocalView.current
-                        Box(Modifier.fillMaxWidth().height(220.dp)) { Text("Persistent surface") }
-                    }
+            Box(Modifier.fillMaxSize()) {
+                anchor = rememberGlassAnchor()
+                LiquidGlassSurface(Modifier.align(Alignment.BottomEnd).padding(24.dp)
+                    .size(CompactControlSize).glassAnchor(anchor)) { }
+                GlassMorphPopup(open, anchor, { open = false }) {
+                    popupView = androidx.compose.ui.platform.LocalView.current
+                    Box(Modifier.fillMaxWidth().height(220.dp)) { Text("Persistent surface") }
                 }
             }
         } }
@@ -477,7 +475,7 @@ class GlassMorphTest {
                         kotlin.math.abs(current.depth - previous.depth) < .03f)
                     assertTrue("The body must not reset its strain at the window handoff",
                         kotlin.math.abs(current.strain - previous.strain) < .03f)
-                    assertFalse("Low-damping return continues settling in the trigger", anchor.contact.state.momentum.settled)
+                    assertFalse("The return continues settling in the trigger", anchor.contact.state.momentum.settled)
                     returned = true
                 }
                 previous = current

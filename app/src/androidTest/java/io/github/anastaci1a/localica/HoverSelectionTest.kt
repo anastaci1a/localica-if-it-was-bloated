@@ -96,7 +96,8 @@ class HoverSelectionTest {
         } finally { compose.mainClock.autoAdvance=true }
     }
 
-    /** Backdrop: a red ramp across the first row's leading edge, fine green stripes everywhere. */
+    /** Backdrop: a red ramp across the first row's leading edge, fine green stripes everywhere, and
+     * full blue, on which the shadow darkens most. */
     @Composable private fun Fixture(first: Boolean, second: Boolean, rowGap: androidx.compose.ui.unit.Dp = 8.dp, retainSecond: Boolean = false,
         measuredOutline: Boolean = false,third: Boolean? = null) {
         LocalicaTheme {
@@ -111,11 +112,11 @@ class HoverSelectionTest {
                     while (x < size.width) {
                         val red = ((x - rampStart) / ramp).coerceIn(0f, 1f)
                         val green = if ((x / stripe).toInt() % 2 == 0) .9f else .5f
-                        drawRect(Color(red, green, .6f), Offset(x, 0f), Size(1f, size.height))
+                        drawRect(Color(red, green, 1f), Offset(x, 0f), Size(1f, size.height))
                         x += 1f
                     }
                 }
-                CompositionLocalProvider(LocalFrostedBackdrop provides source, LocalGlassAppearance provides io.github.anastaci1a.localica.navigation.GlassAppearance(shadowStrength = 1f)) {
+                CompositionLocalProvider(LocalFrostedBackdrop provides source) {
                     ConnectedSelectionHost(Modifier.fillMaxSize()) {
                         scene = checkNotNull(LocalSelectionScene.current)
                         Column(Modifier.padding(horizontal = 24.dp, vertical = 80.dp)) {
@@ -270,7 +271,7 @@ class HoverSelectionTest {
         val gapY = (scene.viewportHover.getValue("first").lifted.bounds.bottom+d).toInt()
         fun joinedWidth(pixels: PixelMap): Int {
             var count = 0
-            for (x in (24 * d).toInt() until ((360 - 24) * d).toInt()) if (pixels[x, gapY].blue > .55f) count++
+            for (x in (24 * d).toInt() until ((360 - 24) * d).toInt()) if (pixels[x, gapY].blue > .98f) count++
             return count
         }
         val full = joinedWidth(joined)
@@ -296,11 +297,11 @@ class HoverSelectionTest {
             File(output,"padded-bridge-api${android.os.Build.VERSION.SDK_INT}.csv").writeText(trace.toString())
             assertTrue("The join parts once deselected: $widths", widths.last() < full / 4)
             val contrast=means.first()-means.last()
-            assertTrue("The probe exposes the persistent neighbour's shadow",contrast>.05)
+            assertTrue("The probe exposes the persistent neighbour's shadow",contrast>.025)
             for(i in means.indices.drop(1)) {
                 val expected=means.last()+progressValues[i]*contrast
-                assertEquals("Premultiplied shadow handoff at frame $i",expected,means[i],.025)
-                val allowed=abs(progressValues[i]-progressValues[i-1])*contrast+.015
+                assertEquals("Premultiplied shadow handoff at frame $i",expected,means[i],2.0/255)
+                val allowed=abs(progressValues[i]-progressValues[i-1])*contrast+2.0/255
                 assertTrue("No final-frame shadow pop: $means",abs(means[i]-means[i-1])<=allowed)
             }
         } finally { compose.mainClock.autoAdvance = true }
@@ -327,10 +328,10 @@ class HoverSelectionTest {
                 progress+=scene.regions.values.single { it.itemKey=="second" }.visibility()
             }
             val contrast=values.first()-values.last()
-            assertTrue(contrast>.05)
+            assertTrue("The probe exposes the persistent neighbours' shadow: $contrast",contrast>.025)
             for(i in 1 until values.size) {
-                assertEquals("The persistent partition has the same endpoint",values.last()+progress[i]*contrast,values[i],.025)
-                assertTrue("No group-split shadow pop: $values",abs(values[i]-values[i-1])<=abs(progress[i]-progress[i-1])*contrast+.015)
+                assertEquals("The persistent partition has the same endpoint",values.last()+progress[i]*contrast,values[i],2.0/255)
+                assertTrue("No group-split shadow pop: $values",abs(values[i]-values[i-1])<=abs(progress[i]-progress[i-1])*contrast+2.0/255)
             }
             assertEquals(2,scene.lastDrawnRegions.size)
         } finally { compose.mainClock.autoAdvance=true }

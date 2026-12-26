@@ -28,7 +28,6 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.test.platform.app.InstrumentationRegistry
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.ui.*
 import org.junit.Assert.*
 import org.junit.Rule
@@ -42,7 +41,6 @@ import kotlin.math.roundToInt
 class PopupShadowContinuityTest {
     @get:Rule val compose = createComposeRule()
     private var open by mutableStateOf(false)
-    private var strength by mutableFloatStateOf(.8f)
     private lateinit var anchor: GlassAnchor
     private var popupView: View? = null
     private var popupWindow: Window? = null
@@ -75,7 +73,7 @@ class PopupShadowContinuityTest {
         compose.setContent { Fixture(false, sharedReference = true) }
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
-        val log = StringBuilder("api=${Build.VERSION.SDK_INT} density=${compose.density.density} strength=$strength\n")
+        val log = StringBuilder("api=${Build.VERSION.SDK_INT} density=${compose.density.density}\n")
         val homeContinuity = ShadowFrameProbe()
         val frames = mutableListOf<Pair<Float, Float>>() // progress to geometry-matched error
         val rawContinuity = ShadowFrameProbe()
@@ -120,7 +118,7 @@ class PopupShadowContinuityTest {
             val (rest, referenceRest) = sharedGapSample()
             log.append("rest gap=$rest reference=$referenceRest\n")
             assertTrue("The independent union must match at rest", abs(rest - referenceRest) < 4f)
-            assertTrue("The neighbor union must be visible in the gap: $rest", rest > 8f)
+            assertTrue("The neighbor union must be visible in the gap: $rest", rest > 4f)
             repeat(4) {
                 frame("precheck-$it")
                 assertTrue("The two unmoving unions must agree within 1/255: $log", abs(frames.last().second) <= 1f)
@@ -379,7 +377,7 @@ class PopupShadowContinuityTest {
             assertNotSame(window, popupWindow)
             verifyField("replacement-window")
         } finally {
-            compose.runOnIdle { open = false; strength = .8f }
+            compose.runOnIdle { open = false }
             compose.mainClock.autoAdvance = true
         }
     }
@@ -393,14 +391,13 @@ class PopupShadowContinuityTest {
                 page.rootView.overlay.add(next)
                 onDispose { page.rootView.overlay.remove(next); pageMarker = null }
             }
-            CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance(
-                shadowStrength = strength, shadowSpread = .6f, shapeDamping = 2f), LocalReducedMotion provides false) {
+            CompositionLocalProvider(LocalReducedMotion provides false) {
                 val source = rememberFrostedBackdrop(Unit, dark = false)
                 val modal = rememberFrostedBackdrop(Unit, dark = false)
                 val group = rememberShadowPlane()
                 CompositionLocalProvider(LocalFrostedBackdrop provides source, LocalModalBackdrop provides modal,
                     LocalPageShadows provides group) {
-                    Box(Modifier.fillMaxSize().recordFrostedBackdrop(modal).shadowPlaneHost(group, LocalGlassAppearance.current.shadowStrength, LocalGlassAppearance.current.shadowSpread)) {
+                    Box(Modifier.fillMaxSize().recordFrostedBackdrop(modal).shadowPlaneHost(group, .12f)) {
                         Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(source)) { drawRect(androidx.compose.ui.graphics.Color.White) }
                         if (nested) {
                             GlassMorphPopup(true, rememberGlassAnchor(), {}, GlassPlacement.Center, fitContent = false) {
@@ -478,7 +475,7 @@ class PopupShadowContinuityTest {
             referenceShift = with(density) { 160.dp.roundToPx().toFloat() }
         }
         Box(Modifier.fillMaxSize().onGloballyPositioned { referenceOrigin = it.backdropPosition(page) }
-            .shadowPlaneHost(plane, strength, .6f)) {
+            .shadowPlaneHost(plane, .12f)) {
             repeat(2) { index ->
                 val key = remember { Any() }
                 Box(Modifier.matchParentSize().glassCaster(plane, key,
@@ -558,7 +555,7 @@ class PopupShadowContinuityTest {
             ShadowFrameProbe.assertSpreadEdge(on.asImageBitmap(),
                 Rect(right + 20f*d*sx, screen.center.y - 2*d, right + 22f*d*sx, screen.center.y + 2*d),
                 Rect(right + 22f*d*sx, screen.center.y - 2*d, right + 24f*d*sx, screen.center.y + 2*d),
-                .015f, "popup $name")
+                2f/255f, "popup $name")
             var maximumError = 0f
             var expectedTotal = 0f
             var actualTotal = 0f
@@ -575,7 +572,7 @@ class PopupShadowContinuityTest {
                 val cy = shadowAxisCenter(localY, bounds.height, radius, 2f*d)
                 val distance = kotlin.math.sqrt((localX-cx)*(localX-cx) + (localY-cy)*(localY-cy)) - radius
                 val u = (1f-distance/((4f+.6f*28f)*d)).coerceIn(0f,1f)
-                val expected = 1f-kotlin.math.exp(-.34594453f*.8f*u*u*u)
+                val expected = 1f-kotlin.math.exp(-.34594453f*.12f*u*u*u)
                 val referenceX = (right + 36f*d*sx).roundToInt()
                 assertTrue("The unshadowed reference must remain on screen", referenceX in 0 until on.width)
                 val background = AndroidColor.red(on.getPixel(referenceX, y)).toFloat()
@@ -614,9 +611,9 @@ class PopupShadowContinuityTest {
                     val dy = (abs(ly-screen.height/2-2f*d)-(screen.height/2-radius)).coerceAtLeast(0f)
                     val distance = kotlin.math.sqrt(dx*dx+dy*dy)-radius
                     val u = (1f-distance/((4f+.6f*28f)*d)).coerceIn(0f,1f)
-                    val expected = 1f-kotlin.math.exp(-.34594453f*.8f*u*u*u)
+                    val expected = 1f-kotlin.math.exp(-.34594453f*.12f*u*u*u)
                     val actual = 1f - AndroidColor.red(on.getPixel(x,y))/background.coerceAtLeast(1f)
-                    if (expected < .015f && abs(actual) < .015f) continue
+                    if (expected < .004f && abs(actual) < .004f) continue
                     val error = abs(actual - expected)
                     exteriorError += error; exteriorMaximum = maxOf(exteriorMaximum, error); exteriorCount++
                 }
@@ -629,7 +626,7 @@ class PopupShadowContinuityTest {
             val fullHeight = (sweptBounds.bottom.roundToInt()-fullTop).coerceIn(1, on.height-fullTop)
             exports.success(on, "$name-field", fullLeft, fullTop, fullWidth, fullHeight)
             assertTrue("$name must not leave an old shadow or material silhouette anywhere outside the current outline: max=$exteriorMaximum mean=${exteriorError/exteriorCount}",
-                exteriorMaximum < .055f && exteriorError/exteriorCount < .015f)
+                exteriorMaximum < .02f && exteriorError/exteriorCount < .006f)
             // Keep a complete perpendicular shadow profile as well.
             val left = (right + 2*d*sx).roundToInt().coerceIn(0, on.width - 1)
             val top = (screen.center.y - 8*d*sy).roundToInt().coerceIn(0, on.height - 1)
@@ -638,7 +635,7 @@ class PopupShadowContinuityTest {
             exports.success(on, name, left, top, width, height)
             File(output, "profiles.txt").appendText("$name progress=$p scale=$sx,$sy expected=${expectedTotal/count} actual=${actualTotal/count} maximumError=$maximumError\n")
             assertTrue("$name must retain one complete shadow field: expected=${expectedTotal/count}, actual=${actualTotal/count}, max=$maximumError",
-                maximumError < .035f && abs(actualTotal - expectedTotal) / count < .015f)
+                maximumError < .01f && abs(actualTotal - expectedTotal) / count < .004f)
         }
     }
 

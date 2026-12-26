@@ -23,7 +23,7 @@ class SelectorCrossReturnTest {
         val release = SelectorCrossReturn(held, rest, limits)
         var negative = false; var positiveAfterNegative = false
         repeat(600) { index ->
-            val frame = release.advance(1f / 120f, 8f)
+            val frame = release.advance(1f / 120f)
             near(1f, release.physicalScale)
             assertTrue((frame.shellTravel - rest.shellTravel) * (frame.shellCross - rest.shellCross) <= .0001f)
             if (frame.shellTravel < rest.shellTravel - .01f) negative = true
@@ -43,24 +43,22 @@ class SelectorCrossReturnTest {
         assertEquals(rest, release.frame)
     }
 
-    @Test fun dampingExtremesRemainBoundedAndEventuallyReturnExactly() {
-        for (damping in listOf(2f, 8f, 40f)) {
-            val release = SelectorCrossReturn(held, rest, limits)
-            var rebounds = false
-            repeat(1800) {
-                val frame = release.advance(1f / 120f, damping)
-                rebounds = rebounds || frame.shellTravel < rest.shellTravel - .01f
-                assertTrue(abs(frame.shellTravel - rest.shellTravel) <= 4.001f)
-                assertTrue(abs(frame.shellCross - rest.shellCross) <= 8.001f)
-                assertTrue(abs(frame.lensCross - rest.lensCross) <= 6.001f)
-                assertTrue(frame.lensCross <= frame.shellCross)
-                assertTrue(frame.corner * 2f <= minOf(frame.lensTravel, frame.lensCross) + .001f)
-                near((frame.shellCross - frame.lensCross) / 2f, frame.gap)
-            }
-            assertEquals(damping < 40f, rebounds)
-            assertTrue(release.settled)
-            assertEquals(rest, release.frame)
+    @Test fun releaseRemainsBoundedAndEventuallyReturnsExactly() {
+        val release = SelectorCrossReturn(held, rest, limits)
+        var rebounds = false
+        repeat(1800) {
+            val frame = release.advance(1f / 120f)
+            rebounds = rebounds || frame.shellTravel < rest.shellTravel - .01f
+            assertTrue(abs(frame.shellTravel - rest.shellTravel) <= 4.001f)
+            assertTrue(abs(frame.shellCross - rest.shellCross) <= 8.001f)
+            assertTrue(abs(frame.lensCross - rest.lensCross) <= 6.001f)
+            assertTrue(frame.lensCross <= frame.shellCross)
+            assertTrue(frame.corner * 2f <= minOf(frame.lensTravel, frame.lensCross) + .001f)
+            near((frame.shellCross - frame.lensCross) / 2f, frame.gap)
         }
+        assertTrue(rebounds)
+        assertTrue(release.settled)
+        assertEquals(rest, release.frame)
     }
 
     @Test fun densityAndTrackLengthDoNotChangeThePhysicalModeOrTiming() {
@@ -69,7 +67,7 @@ class SelectorCrossReturnTest {
             val b = SelectorCrossReturn(held.copy(shellTravel = travel + 4f).scaled(density),
                 rest.copy(shellTravel = travel).scaled(density), SelectorReturnLimits(4f * density, 4f * density, 1f))
             repeat(720) {
-                val x = a.advance(1f / 120f, 2f); val y = b.advance(1f / 120f, 2f)
+                val x = a.advance(1f / 120f); val y = b.advance(1f / 120f)
                 near(x.shellTravel - rest.shellTravel, y.shellTravel / density - travel)
                 near(x.shellCross, y.shellCross / density)
                 near(x.lensTravel, y.lensTravel / density)
@@ -107,14 +105,14 @@ class SelectorCrossReturnTest {
         val first = release.advance(.00001f)
         shown.values().zip(first.values()).forEach { (a, b) -> near(a, b, .0001f) }
         repeat(1200) {
-            val frame = release.advance(1f / 120f, 2f)
+            val frame = release.advance(1f / 120f)
             assertTrue(abs(frame.shellTravel - base.shellTravel) <= 4f * density + .001f)
             assertTrue(abs(frame.shellCross - base.shellCross) <= 2f * physical.crossClearance + .001f)
             assertTrue(abs(frame.lensCross - base.lensCross) <= 6f * density + .001f)
         }
     }
 
-    @Test fun higherDampingFirstLobeRemainsResolvedAtFasterSpeedAndFractionalDensity() {
+    @Test fun firstLobeRemainsResolvedAtFasterSpeedAndFractionalDensity() {
         for (density in listOf(1.75f, 2.625f)) for (vertical in listOf(false, true)) {
             val inset = if (density == 1.75f) 7f else 11f
             val cell = if (density == 1.75f) 91f else 137f
@@ -134,7 +132,7 @@ class SelectorCrossReturnTest {
             for (startupLagMs in listOf(0, 16, 32)) for (sampleMs in listOf(96, 112, 128, 144)) {
                 val release = SelectorCrossReturn(shown, base, physical)
                 val elapsed = (sampleMs - startupLagMs) / 1000f * (4f / 3f)
-                val frame = release.advance(elapsed, damping = 20f)
+                val frame = release.advance(elapsed)
                 val crossDelta = frame.lensCross - base.lensCross
                 val travelDelta = frame.lensTravel - base.lensTravel
                 // Same first-lobe interval as the native 32 ms sampler. Both axes
@@ -149,24 +147,25 @@ class SelectorCrossReturnTest {
         }
     }
 
-    @Test fun exactModeStepIsFrameRateIndependentAndLiveDampingKeepsState() {
-        val whole = SelectorDampedMode(1f).advance(.2f, 8f)
+    @Test fun exactModeStepIsFrameRateIndependentAndContinuous() {
+        val whole = SelectorDampedMode(1f).advance(.2f)
+        near(-.4098357f, whole.value, .00001f); near(5.586658f, whole.velocity, .0001f) // Stiffness 380, damping 8.
         var split = SelectorDampedMode(1f)
-        repeat(24) { split = split.advance(1f / 120f, 8f) }
+        repeat(24) { split = split.advance(1f / 120f) }
         near(whole.value, split.value, .00001f); near(whole.velocity, split.velocity, .0001f)
-        assertEquals(split, split.advance(0f, 40f))
-        val tuned = split.advance(.000001f, 40f)
-        near(split.value, tuned.value, .0001f)
-        assertTrue(tuned.value.isFinite() && tuned.velocity.isFinite())
+        assertEquals(split, split.advance(0f))
+        val next = split.advance(.000001f)
+        near(split.value, next.value, .0001f)
+        assertTrue(next.value.isFinite() && next.velocity.isFinite())
     }
 
     @Test fun elapsedTimeIsScaledOnlyByTheCaller() {
         val normal = SelectorCrossReturn(held, rest, limits)
         val faster = SelectorCrossReturn(held, rest, limits)
         repeat(60) {
-            normal.advance(1f / 60f, 8f)
-            val expected = normal.advance(1f / 60f, 8f)
-            val actual = faster.advance(2f / 60f, 8f)
+            normal.advance(1f / 60f)
+            val expected = normal.advance(1f / 60f)
+            val actual = faster.advance(2f / 60f)
             expected.values().zip(actual.values()).forEach { (a, b) -> near(a, b) }
         }
     }

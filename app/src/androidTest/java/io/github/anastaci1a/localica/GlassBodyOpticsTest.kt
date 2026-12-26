@@ -65,7 +65,7 @@ class GlassBodyOpticsTest {
             }
             for (alpha in listOf(-.2f, 0f, .37f, 1f)) for (density in listOf(1f, 2.5f)) for (background in 0..2) {
                 val glow = GlassGlow(alpha, alpha * .3f, Offset(if (index % 2 == 0) .25f else 1.25f, -.25f))
-                val tone = if (index % 2 == 0) GlassTone() else GlassTone(.3f, 1.4f, true)
+                val tone = if (index % 2 == 0) GlassTone() else GlassTone(.3f, true)
                 assertArrayEquals("state=$index gain=$gain alpha=$alpha density=$density background=$background",
                     paint(shape, original, glow, tone, density, background, true), paint(shape, original, glow, tone, density, background, false))
             }
@@ -92,7 +92,7 @@ class GlassBodyOpticsTest {
                 val thickness = (if (index % 2 == 0) 1f else actual.thickness) * actual.thickness
                 val frozenThickness = (if (index % 2 == 0) 1f else original.thickness) * original.thickness
                 val illumination = if (singleTone) 0f else 1f
-                val tone = if (index % 2 == 0) GlassTone() else GlassTone(.3f, 1.4f, true)
+                val tone = if (index % 2 == 0) GlassTone() else GlassTone(.3f, true)
                 val expected = baseline.effect(geometry, 1.75f, .8f * frozenThickness, power = .75f,
                     whiteTint = .2f, illumination = illumination, flattening = io.github.anastaci1a.localica.ui.engine.glassBodyFlattening(frozenThickness), tone = tone)
                 val observed = candidate.effect(geometry, 1.75f, .8f * thickness, power = .75f,

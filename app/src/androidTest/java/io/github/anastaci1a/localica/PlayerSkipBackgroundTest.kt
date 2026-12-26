@@ -22,7 +22,7 @@ import org.junit.Test
 /** A skip must crossfade the player background without a brightness pop (#507). */
 class PlayerSkipBackgroundTest {
     @get:Rule val compose = createComposeRule()
-    private val tone = GlassTone(.25f, 2f, true)
+    private val tone = GlassTone(.25f, true)
 
     private fun wash(gray: Int) = Bitmap.createBitmap(ArtworkWash.WIDTH, ArtworkWash.HEIGHT, Bitmap.Config.ARGB_8888)
         .apply { eraseColor(android.graphics.Color.rgb(gray, gray, gray)) }
@@ -119,7 +119,7 @@ class PlayerSkipBackgroundTest {
             assertSame("Prepared pixels are reused", toned?.asAndroidBitmap(), first?.asAndroidBitmap())
         }
         // Another tone has none yet: a prepared variant of the same pixels beats the brighter raw image.
-        compose.runOnIdle { requested = GlassTone(.25f, 2f, false); mounted = 2 }
+        compose.runOnIdle { requested = GlassTone(.25f, false); mounted = 2 }
         compose.waitForIdle()
         compose.runOnIdle {
             val first = published.first { it.first == 2 }.second

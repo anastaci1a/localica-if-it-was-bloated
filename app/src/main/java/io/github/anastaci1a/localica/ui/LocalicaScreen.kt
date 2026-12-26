@@ -294,8 +294,7 @@ fun LocalicaScreen(
         LocalBackdropRefresh provides browseBackdrop::refresh,
         LocalBrowseSelectionPanel provides selectionPanel,
         LocalBrowseObscuredInset provides (browseBottomChrome + selectionPanel.clearance)) {
-    val glass = LocalGlassAppearance.current
-    ShadowPlaneViewport(bottomShadows, glass.shadowStrength, glass.shadowSpread,
+    ShadowPlaneViewport(bottomShadows, GlassShadowStrength,
         Modifier.fillMaxSize().recordFrostedBackdrop(modalBackdrop).background(MaterialTheme.colorScheme.background),
         Modifier.testTag("browse-background"), WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)) {
         val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()

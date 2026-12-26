@@ -58,27 +58,43 @@ class GlassAppearanceTest {
         assertTrue("Frost must scatter stripes, not show an unfiltered parent: $low..$high", high - low < .12f)
     }
 
-    private val spelledOut = GlassAppearance(blur = .2f, whiteTint = .06f, shadowStrength = .12f, shadowSpread = .6f,
-        contrast = .25f, tabBlur = .3f, tabWhiteTint = .16f, shapeDamping = 8f, depth = 1.35f, contrastWeight = 2f, controlExpansion = 1.75f)
-    private var explicit by mutableStateOf(false)
     private var dark by mutableStateOf(false)
     private var renderer by mutableStateOf(GlassRendererMode.Normal)
+    private var build by mutableIntStateOf(0)
     private var stage by mutableIntStateOf(0)
     private var pageWidth = 0
     private val views = HashMap<String, View>()
     private lateinit var source: FrostedBackdrop
     private val shadows = PreparedShadows()
+    private val looks = HashMap<String, MutableSet<List<Float>>>()
+    private val faults = mutableListOf<String>()
+
+    /** Collects what every glass surface of [content] draws with, in the order of [look]. */
+    @Composable private fun Observed(name: String, content: @Composable () -> Unit) {
+        CompositionLocalProvider(LocalGlassSurfaceDrawObserver provides {
+            glassDrawProbe?.invoke(it)
+            (it as? GlassSurfaceDrawObservation)?.run {
+                looks.getOrPut(name) { mutableSetOf() }.add(listOf(blur, whiteTint, toneTrim, toneWeight, depth, toneLightMix))
+            }
+        }, content = content)
+    }
+
+    private fun look(blur: Float, whiteTint: Float, trim: Float, light: Boolean) =
+        listOf(blur, whiteTint, trim, 2f, 1.35f, if (light) 1f else 0f)
+    private fun regular(light: Boolean) = look(.2f, .06f, .25f, light)
+    private fun selector() = look(.3f, .16f, .25f, false)
+    private fun clear(light: Boolean) = look(0f, 0f, 0f, light)
 
     @Composable private fun Marker(tag: String, modifier: Modifier = Modifier) {
         views[tag] = LocalView.current
         PresentationMarker(modifier.testTag(tag)) { stage }
     }
 
-    /** A striped page, built anew for every look so that both looks start from the same state. */
+    /** A striped page, built anew for every record: each starts from the same state and draws every surface again. */
     @Composable private fun Page(content: @Composable () -> Unit) {
         val tables = remember { mutableSetOf<CompositionData>() }
         shadows.bind(currentComposer.compositionData, tables)
-        key(explicit, dark, renderer) {
+        key(build) {
             CompositionLocalProvider(LocalInspectionTables provides tables,
                 LocalGlassRendererRuntime provides remember { GlassRendererRuntime(renderer) }) {
                 LocalicaTheme { GlassPanelTheme(dark) {
@@ -91,8 +107,7 @@ class GlassAppearanceTest {
                                 for (x in 0 until 32 step 2) drawRect(if (dark) Color(0xFF101830) else Color(0xFF1030E0),
                                     Offset(x * stripe, 0f), Size(stripe, size.height))
                             }
-                            CompositionLocalProvider(LocalFrostedBackdrop provides source, LocalModalBackdrop provides source,
-                                LocalGlassAppearance provides if (explicit) spelledOut else LocalGlassAppearance.current, content = content)
+                            CompositionLocalProvider(LocalFrostedBackdrop provides source, LocalModalBackdrop provides source, content = content)
                             Marker("page-marker", Modifier.align(Alignment.BottomStart))
                         }
                     }
@@ -149,27 +164,30 @@ class GlassAppearanceTest {
     /** On a held clock work off Main must end within its frame, so that it always shows on the next one. */
     private fun advance(ms: Int) = repeat(ms / 16) { compose.mainClock.advanceTimeByFrame(); compose.awaitPreparedShadows(shadows) }
 
-    /** Draws the default look and the spelled-out one alike. The digests of the default compare two builds on one device. */
-    private fun compare(name: String, mode: GlassRendererMode, night: Boolean, frames: () -> List<IntArray>) {
-        val (default, expected) = listOf(false, true).map { spelled ->
-            compose.runOnIdle { explicit = spelled; renderer = mode; dark = night }
-            compose.waitForIdle()
-            if (mode == GlassRendererMode.Normal) compose.awaitGlassBackingSnapshot(source)
-            frames()
-        }
+    /** Writes the digests of the pictures, which compare two builds on one device, before anything about the look can end the test.
+     * [faults] then names every surface that recorded no look or another one. */
+    private fun record(name: String, mode: GlassRendererMode, night: Boolean, expected: Map<String, Set<List<Float>>>, frames: () -> List<IntArray>): List<IntArray> {
+        compose.runOnIdle { looks.clear(); renderer = mode; dark = night; build++ }
+        compose.waitForIdle()
+        if (mode == GlassRendererMode.Normal) compose.awaitGlassBackingSnapshot(source)
+        val drawn = frames()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val root = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let(::File)
             ?: requireNotNull(instrumentation.targetContext.getExternalFilesDir(null))
         File(root, "glass-look-$name-$mode-$night-api${Build.VERSION.SDK_INT}.txt")
-            .writeText(default.joinToString("\n") { it.contentHashCode().toString() })
-        default.zip(expected).forEachIndexed { index, (seen, wanted) ->
-            assertEquals("Changed pixels in $name $mode dark=$night frame=$index", 0, seen.indices.count { seen[it] != wanted[it] })
+            .writeText(drawn.joinToString("\n") { it.contentHashCode().toString() })
+        compose.runOnIdle {
+            for (surface in expected.keys + looks.keys) if (looks[surface] != expected[surface])
+                faults += "$name $mode dark=$night $surface: expected ${expected[surface]} but was ${looks[surface] ?: "never recorded"}"
         }
+        return drawn
     }
 
-    private fun everyPage(name: String, frames: () -> List<IntArray>) {
-        for (mode in GlassRendererMode.entries) for (night in listOf(false, true)) compare(name, mode, night, frames)
+    private fun everyPage(name: String, expected: (Boolean) -> Map<String, Set<List<Float>>> = { emptyMap() }, frames: () -> List<IntArray>) {
+        for (mode in GlassRendererMode.entries) for (night in listOf(false, true)) record(name, mode, night, expected(night), frames)
     }
+
+    private fun assertLooks() = assertTrue(faults.joinToString("\n"), faults.isEmpty())
 
     @Composable private fun Tabs(modifier: Modifier = Modifier) {
         Box(modifier.size(192.dp, 64.dp)) {
@@ -180,44 +198,48 @@ class GlassAppearanceTest {
     @Test fun everyMaterialKeepsItsDefaultLook() {
         compose.setContent { Page {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                LiquidGlassSurface(Modifier.size(200.dp, 56.dp), pressFeedback = false) {}
+                Observed("surface") { LiquidGlassSurface(Modifier.size(200.dp, 56.dp), pressFeedback = false) {} }
                 FrostedSurface(Modifier.size(220.dp, 110.dp)) {}
-                Tabs()
-                SelectionPane(Modifier.size(200.dp, 56.dp))
+                Observed("tabs") { Tabs() }
+                Observed("pane") { SelectionPane(Modifier.size(200.dp, 56.dp)) }
             }
         } }
-        everyPage("materials") { listOf(settled()) }
+        everyPage("materials", { night -> mapOf("surface" to setOf(regular(night)), "tabs" to setOf(regular(false), selector()),
+            "pane" to setOf(clear(night))) }) { listOf(settled()) }
+        assertLooks()
     }
 
     @Test fun tabsOnADarkPageKeepTheirDarkInkGlassAndTheirRebound() {
-        compose.setContent { Page { Tabs(Modifier.padding(64.dp, 120.dp)) } }
-        compare("tabs", GlassRendererMode.Normal, night = true) {
+        compose.setContent { Page { Observed("tabs") { Tabs(Modifier.padding(64.dp, 120.dp)) } } }
+        val frames = record("tabs", GlassRendererMode.Normal, night = true, mapOf("tabs" to setOf(regular(false), selector()))) {
             val host = compose.onNodeWithTag("tab-track-host")
-            val frames = mutableListOf(settled())
+            val pictures = mutableListOf(settled())
             compose.mainClock.autoAdvance = false
             var held = false
             try {
                 host.performTouchInput { down(Offset(width / 6f, centerY)); held = true; moveBy(Offset(-150f, 0f), 100) }
                 advance(400)
-                frames += settled()
+                pictures += settled()
                 host.performTouchInput { up(); held = false }
-                repeat(6) { advance(64); frames += settled() }
+                repeat(6) { advance(64); pictures += settled() }
             } finally {
                 try { if (held) host.performTouchInput { cancel() } } finally { compose.mainClock.autoAdvance = true }
             }
-            // Between the last two labels only the track covers the page. Glass for white ink would stay below .16 here.
-            val density = compose.density.density
-            val track = frames[0][(152 * density).toInt() * pageWidth + (192 * density).toInt()] shr 8 and 255
-            assertTrue("The track lifts a dark page for its dark ink: $track", track > .2f * 255)
-            assertFalse("The pull must deform the tabs", frames[0].contentEquals(frames[1]))
-            assertFalse("The release must rebound", frames[2].contentEquals(frames[3]))
-            frames
+            pictures
         }
+        assertLooks()
+        // Between the last two labels only the track covers the page. Glass for white ink would stay below .16 here.
+        val density = compose.density.density
+        val track = frames[0][(152 * density).toInt() * pageWidth + (192 * density).toInt()] shr 8 and 255
+        assertTrue("The track lifts a dark page for its dark ink: $track", track > .2f * 255)
+        assertFalse("The pull must deform the tabs", frames[0].contentEquals(frames[1]))
+        assertFalse("The release must rebound", frames[2].contentEquals(frames[3]))
     }
 
     @Test fun panelLiftedItemAndOpenPopupKeepTheirShadows() {
         var open by mutableStateOf(false)
         lateinit var scene: SelectionScene
+        val lifted = mutableListOf<Boolean>()
         compose.setContent { Page {
             val anchor = rememberGlassAnchor()
             ConnectedSelectionHost(Modifier.fillMaxSize()) {
@@ -232,13 +254,13 @@ class GlassAppearanceTest {
         } }
         everyPage("shadows") {
             val resting = settled()
-            assertTrue("The item must be lifted", scene.lastDrawnRegions.isNotEmpty())
-            compose.runOnIdle { open = true }
+            compose.runOnIdle { lifted += scene.lastDrawnRegions.isNotEmpty(); open = true }
             compose.onPopupAction(hasTestTag("popup-marker"), shown = true)
             val popup = settled("popup-marker")
             compose.runOnIdle { open = false }
             compose.awaitPopupGone(hasTestTag("popup-marker"))
             listOf(resting, popup)
         }
+        assertTrue("The item must be lifted in every mode and polarity: $lifted", lifted.all { it })
     }
 }

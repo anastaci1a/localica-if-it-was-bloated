@@ -154,7 +154,7 @@ internal class OwnedFieldRequest(val plane: ShadowPlane,val sourceGeneration: Lo
 /** D31: one placement node; z-order is the stratum, then stable registration order within the host. */
 fun Modifier.surface(node: SurfaceView): Modifier { require(node is SurfaceNode) { "Surfaces come from rememberSurfaceNode" }; return layout { m,c -> val p=m.measure(c); layout(p.width,p.height) { p.place(0,0,zIndex=node.order) } } }
 /** D25/D28: the host draws its owned casters' field after its content, then publishes the draw receipt; queued transfers start on the next frame. */
-@Composable internal fun Modifier.shadowPlaneHost(plane: ShadowPlane,strength: Float,spread: Float): Modifier { val cache=rememberGlassShadow(); val view=LocalView.current; SideEffect { plane.view=view }
+@Composable internal fun Modifier.shadowPlaneHost(plane: ShadowPlane,strength: Float): Modifier { val cache=rememberGlassShadow(); val view=LocalView.current; SideEffect { plane.view=view }
     return onPlaced { plane.layout=it }.drawWithContent {
         drawContent(); plane.revision
         val fields=plane.casters.mapNotNull { node ->
@@ -163,26 +163,26 @@ fun Modifier.surface(node: SurfaceView): Modifier { require(node is SurfaceNode)
                 if(opacity>0f) node.frameOn(plane).bodies.takeIf { it.isNotEmpty() }?.let { node to it.map { body -> body to opacity } } else null
             }
         }
-        with(cache) { draw(fields.flatMap { it.second },strength,spread) }
+        with(cache) { draw(fields.flatMap { it.second },strength) }
         fields.mapNotNull { it.first.fieldSubmission(plane) }.forEach { submit -> view.post { submit() } }
         if(plane.receipt()) view.postOnAnimation { plane.admit() }
     } }
 /** The existing host layout provides its registry to descendant surface owners; the modifier also fits a page's existing layout. */
-@Composable internal fun ShadowPlaneHost(plane: ShadowPlane,strength: Float,spread: Float,modifier: Modifier,content: @Composable androidx.compose.foundation.layout.BoxScope.()->Unit) {
-    CompositionLocalProvider(LocalShadowPlane provides plane) { androidx.compose.foundation.layout.Box(modifier.shadowPlaneHost(plane,strength,spread),content=content) } }
+@Composable internal fun ShadowPlaneHost(plane: ShadowPlane,strength: Float,modifier: Modifier,content: @Composable androidx.compose.foundation.layout.BoxScope.()->Unit) {
+    CompositionLocalProvider(LocalShadowPlane provides plane) { androidx.compose.foundation.layout.Box(modifier.shadowPlaneHost(plane,strength),content=content) } }
 /** Page host: the original constraints layout, with the field before the caller's existing inset/clip suffix. */
-@Composable internal fun ShadowPlaneViewport(plane: ShadowPlane,strength: Float,spread: Float,modifier: Modifier,contentModifier: Modifier,insets: WindowInsets,
+@Composable internal fun ShadowPlaneViewport(plane: ShadowPlane,strength: Float,modifier: Modifier,contentModifier: Modifier,insets: WindowInsets,
     content: @Composable androidx.compose.foundation.layout.BoxWithConstraintsScope.()->Unit) {
     CompositionLocalProvider(LocalShadowPlane provides plane) {
-        androidx.compose.foundation.layout.BoxWithConstraints(modifier.shadowPlaneHost(plane,strength,spread).then(contentModifier).windowInsetsPadding(insets),content=content)
+        androidx.compose.foundation.layout.BoxWithConstraints(modifier.shadowPlaneHost(plane,strength).then(contentModifier).windowInsetsPadding(insets),content=content)
     }
 }
 /** The stock rounded panel keeps one host layout; its field precedes the original content clip and inherits outer alpha. */
-@Composable internal fun ShadowPlanePanel(modifier: Modifier,shape: RoundedCornerShape,shadow: Boolean,strength: Float,spread: Float,
+@Composable internal fun ShadowPlanePanel(modifier: Modifier,shape: RoundedCornerShape,shadow: Boolean,strength: Float,
     contentModifier: Modifier=Modifier,content: @Composable androidx.compose.foundation.layout.BoxScope.()->Unit) {
     val plane=if(shadow) rememberShadowPlane() else null
     val density=LocalDensity.current; val direction=LocalLayoutDirection.current; val key=remember { Any() }
-    val field=if(plane==null) Modifier else Modifier.shadowPlaneHost(plane,strength,spread).glassCaster(plane,key) { rect ->
+    val field=if(plane==null) Modifier else Modifier.shadowPlaneHost(plane,strength).glassCaster(plane,key) { rect ->
         when(val outline=shape.createOutline(rect.size,direction,density)) {
             is Outline.Rounded -> outline.roundRect.translate(rect.topLeft)
             is Outline.Rectangle -> RoundRect(rect,CornerRadius.Zero)

@@ -16,10 +16,10 @@ import androidx.compose.ui.unit.dp
 import io.github.anastaci1a.localica.library.LibrarySnapshot
 import io.github.anastaci1a.localica.library.Track
 import io.github.anastaci1a.localica.library.ArtworkCache
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.navigation.InterfaceSettings
 import io.github.anastaci1a.localica.queue.*
 import io.github.anastaci1a.localica.ui.*
+import io.github.anastaci1a.localica.ui.engine.rememberShadowPlane
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -38,21 +38,22 @@ class QueueShadowContinuityTest {
         val queue = QueueEdits.create(tracks, 0, "Shadow queue")
         val state = QueueUiState(QueueLibrary(listOf(queue), queue.id), loading = false)
         val library = LibraryUiState(LibrarySnapshot(tracks = tracks), loading = false)
-        var strength by mutableFloatStateOf(1f)
+        var shadowed by mutableStateOf(true)
         compose.setContent { EngineTheme(reduced = true) {
-            CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance(shadowStrength = strength, shadowSpread = 1f)) {
-                BoxWithConstraints(Modifier.fillMaxSize().background(Color.White).testTag("queue-shadow-scene")) {
-                    val backing = rememberFrostedBackdrop(Unit, dark = false)
-                    androidx.compose.foundation.Canvas(Modifier.matchParentSize().recordFrostedBackdrop(backing)) { drawRect(Color.White) }
-                    CompositionLocalProvider(LocalFrostedBackdrop provides backing, LocalBrowseArtwork provides artwork) {
-                    PlayerClippedOverlay({ 1f }, 80.dp) {
-                    QueueSurface(remember { Animatable(1f) }, InterfaceSettings(), {}) {
-                        Box(Modifier.weight(1f)) {
-                            QueueScreen(state, null, library, onMinimize = {}, reducedMotion = true)
-                        }
+            BoxWithConstraints(Modifier.fillMaxSize().background(Color.White).testTag("queue-shadow-scene")) {
+                val backing = rememberFrostedBackdrop(Unit, dark = false)
+                // The baseline is the same scene: its shadows register on a plane that no host draws.
+                val undrawn = rememberShadowPlane()
+                androidx.compose.foundation.Canvas(Modifier.matchParentSize().recordFrostedBackdrop(backing)) { drawRect(Color.White) }
+                CompositionLocalProvider(LocalFrostedBackdrop provides backing, LocalBrowseArtwork provides artwork,
+                    LocalSurfaceShadows provides if (shadowed) null else undrawn) {
+                PlayerClippedOverlay({ 1f }, 80.dp) {
+                QueueSurface(remember { Animatable(1f) }, InterfaceSettings(), {}) {
+                    Box(Modifier.weight(1f)) {
+                        QueueScreen(state, null, library, onMinimize = {}, reducedMotion = true)
                     }
-                    }
-                    }
+                }
+                }
                 }
             }
         } }
@@ -70,7 +71,7 @@ class QueueShadowContinuityTest {
         val bodyBottom = target.bottom - 4*d
         val bodyTop = target.top + 4*d
         val shadow = scene.captureToImage()
-        compose.runOnIdle { strength = 0f }
+        compose.runOnIdle { shadowed = false }
         val baseline = scene.captureToImage()
         val output = nativeEvidenceDirectory("shadow-continuity",
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.cacheDir)
@@ -95,16 +96,19 @@ class QueueShadowContinuityTest {
             val y = target.center.y.toInt()
             b[x,y].red - a[x,y].red
         }
-        assertTrue("Right shadow has no internal crop: $rightRows", rightRows.zipWithNext { p,q -> kotlin.math.abs(p-q) }.max() < .06f)
+        assertTrue("Right shadow has no internal crop: $rightRows", rightRows.zipWithNext { p,q -> kotlin.math.abs(p-q) }.max() < .012f)
         java.io.File(output, "queue-profile${if (scrolled) "-scrolled" else ""}.txt").writeText("target=$target density=$d\nbottom=$rows\ntop=$topRows\nside=$sideRows\n")
-        assertTrue("Top shadow extends above the viewport: $topRows", topRows.slice(5..9).max() > .015f)
-        assertTrue("Top shadow has no internal crop: $topRows", topRows.zipWithNext { p,q -> kotlin.math.abs(p-q) }.drop(3).max() < .04f)
-        assertTrue("Side shadow has no internal crop: $sideRows", sideRows.zipWithNext { p,q -> kotlin.math.abs(p-q) }.max() < .06f)
+        assertTrue("Top shadow extends above the viewport: $topRows", topRows.slice(5..9).max() > .006f)
+        // A row of the tail is worth two levels or less; together they show a crop which no single step can.
+        assertTrue("Top shadow keeps its tail: $topRows", topRows.slice(5..13).sum() > .014f)
+        assertTrue("Top shadow has no internal crop: $topRows", topRows.zipWithNext { p,q -> kotlin.math.abs(p-q) }.drop(3).max() < .015f)
+        assertTrue("Side shadow has no internal crop: $sideRows", sideRows.zipWithNext { p,q -> kotlin.math.abs(p-q) }.max() < .012f)
         assertTrue("Search casts below its layout slot: $rows", rows.slice(6..10).max() > .015f)
+        assertTrue("Search shadow keeps its tail: $rows", rows.slice(9..14).sum() > .02f)
         val jump = rows.zipWithNext { p, q -> kotlin.math.abs(p-q) }.drop(4).max()
-        assertTrue("Search shadow must taper instead of ending at a container edge: $rows", jump < .04f)
+        assertTrue("Search shadow must taper instead of ending at a container edge: $rows", jump < .015f)
         ShadowFrameProbe.assertSpreadEdge(shadow,
-            Rect(target.center.x-8*d, bodyBottom+30*d, target.center.x+8*d, bodyBottom+32*d),
-            Rect(target.center.x-8*d, bodyBottom+32*d, target.center.x+8*d, bodyBottom+34*d), .02f, "Queue search")
+            Rect(target.center.x-8*d, bodyBottom+19*d, target.center.x+8*d, bodyBottom+21*d),
+            Rect(target.center.x-8*d, bodyBottom+21*d, target.center.x+8*d, bodyBottom+23*d), .02f, "Queue search")
     }
 }

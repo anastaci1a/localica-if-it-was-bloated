@@ -9,7 +9,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.takeOrElse
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
@@ -32,21 +31,19 @@ internal object HoverLift {
 }
 
 /**
- * The lift shadow under selected and floating items (#553) is the Glass shadow, with its strength
- * and spread, and a white glow instead of a dark shadow where the menu's ink is light.
+ * The lift shadow under selected and floating items (#553) is the Glass shadow, or a white glow
+ * instead of a dark shadow where the menu's ink is light.
  */
-@Immutable internal data class LiftShadow(val strength: Float, val spread: Float, val color: Color)
+@Immutable internal data class LiftShadow(val color: Color)
 
-internal fun liftShadow(glass: GlassAppearance, lightInk: Boolean) = LiftShadow(
-    glass.shadowStrength, glass.shadowSpread, if (lightInk) Color.White else Color.Black)
+internal fun liftShadow(lightInk: Boolean) = LiftShadow(if (lightInk) Color.White else Color.Black)
 
 /** Reads the menu's theming: light content ink means a light-icon (dark) menu. [ink] defaults to the
  * local content ink. A surface composed outside its source's theming (the foreground drag overlay)
  * passes the source's captured ink, so a lifted item keeps one glow or shadow from press to drop. */
 @Composable internal fun rememberLiftShadow(ink: Color = Color.Unspecified): LiftShadow {
-    val glass = LocalGlassAppearance.current
     val lightInk = ink.takeOrElse { LocalContentColor.current }.luminance() > .5f
-    return remember(glass.shadowStrength, glass.shadowSpread, lightInk) { liftShadow(glass, lightInk) }
+    return remember(lightInk) { liftShadow(lightInk) }
 }
 
 internal fun hoverMotionSpec(reducedMotion: Boolean) =

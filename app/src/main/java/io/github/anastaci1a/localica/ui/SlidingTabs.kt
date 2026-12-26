@@ -85,7 +85,6 @@ internal fun SlidingTabs(tabs: List<MainTab>, active: MainTab, pagePosition: () 
     var chosen by remember { mutableIntStateOf(tabs.indexOf(active).coerceAtLeast(0)) }
     val selected by rememberUpdatedState(onSelect)
     val haptics by rememberUpdatedState(rememberControlHaptics())
-    val appearance = LocalGlassAppearance.current
     var requested by remember { mutableStateOf<Int?>(null) }
     fun focus(index: Int, notify: Boolean = true) {
         chosen = index
@@ -119,7 +118,7 @@ internal fun SlidingTabs(tabs: List<MainTab>, active: MainTab, pagePosition: () 
         }
         if (!dragging && requested != null && abs(page - requested!!) < .001f) requested = null
     }
-    val composite = rememberFrostedBackdrop(appearance, dark = source?.dark == true)
+    val composite = rememberFrostedBackdrop(Unit, dark = source?.dark == true)
     val labelStyle = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
     val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
     val minimumWidth = maxOf(68.dp, with(density) {
@@ -276,13 +275,10 @@ internal fun SlidingTabs(tabs: List<MainTab>, active: MainTab, pagePosition: () 
                 }
             }
             Box(Modifier.width(width * tabs.size).fillMaxHeight(), contentAlignment = AbsoluteAlignment.TopLeft) {
-                CompositionLocalProvider(LocalGlassAppearance provides appearance.copy(
-                    blur = appearance.tabBlur, whiteTint = appearance.tabWhiteTint)) {
-                    SelectionLens(Modifier.testTag("tab-selector"), lens, source,
-                        preserveAppearance = true, depthScale = BottomPillDepthScale,
-                        pressure = { pressure }, contact = { if (pressed || dragging) 1f else 0f },
-                        placement = { selectorFrame }, deformation = selectorBody)
-                }
+                SelectionLens(Modifier.testTag("tab-selector"), lens, source,
+                    material = GlassMaterial.Selector, depthScale = BottomPillDepthScale,
+                    pressure = { pressure }, contact = { if (pressed || dragging) 1f else 0f },
+                    placement = { selectorFrame }, deformation = selectorBody)
                 Labels(MaterialTheme.colorScheme.onSurfaceVariant, true)
                 Labels(NavigationAccent, false)
             }

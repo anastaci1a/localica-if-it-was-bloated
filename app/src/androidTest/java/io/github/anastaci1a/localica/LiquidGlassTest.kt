@@ -56,73 +56,68 @@ class LiquidGlassTest {
         compose.mainClock.autoAdvance = true
     }
 
-    @Test fun adaptiveContrastPreservesBlackToGrayOrderingAtEveryStrength() {
+    @Test fun adaptiveContrastPreservesBlackToGrayOrderingInEveryMaterial() {
         org.junit.Assume.assumeTrue(Build.VERSION.SDK_INT >= 33)
-        var strength by mutableFloatStateOf(0f)
-        var whiteTint by mutableFloatStateOf(0f)
+        var material by mutableStateOf(GlassMaterial.Clear)
         var dark by mutableStateOf(false)
-        compose.setContent { LocalicaTheme { CompositionLocalProvider(LocalGlassAppearance provides
-            io.github.anastaci1a.localica.navigation.GlassAppearance(blur = 0f, whiteTint = whiteTint, contrast = strength, shadowStrength = 0f)) {
+        compose.setContent { LocalicaTheme {
             Box(Modifier.fillMaxSize()) {
                 val source = rememberFrostedBackdrop(Unit, dark = dark)
                 Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(source)) {
                     repeat(16) { i -> drawRect(Color(i / 15f, i / 15f, i / 15f), Offset(size.width * i / 16f, 0f), Size(size.width / 16f, size.height)) }
                 }
                 LiquidGlassSurface(Modifier.align(Alignment.Center).fillMaxWidth().height(80.dp).testTag("ramp"), source,
-                    refraction = 0f, inkOverride = if (dark) Color.White else Color.Black)
+                    refraction = 0f, inkOverride = if (dark) Color.White else Color.Black, material = material)
             }
-        } } }
-        for (polarity in listOf(false, true)) for (tint in listOf(0f, .2f, .6f, 1f)) for (contrast in listOf(0f, .4f, 1f)) {
-            compose.runOnIdle { dark = polarity; whiteTint = tint; strength = contrast }
+        } }
+        for (polarity in listOf(false, true)) for (next in GlassMaterial.entries) {
+            compose.runOnIdle { dark = polarity; material = next }
             val pixels = compose.onNodeWithTag("ramp").captureToImage().toPixelMap()
             val ramp = (0..15).map { pixels[(pixels.width * (it + .5f) / 16).toInt(), pixels.height / 2].red }
-            assertTrue("No tonal reversal (dark=$polarity tint=$tint contrast=$contrast): $ramp", ramp.zipWithNext().all { (a, b) -> a <= b + .005f })
+            assertTrue("No tonal reversal (dark=$polarity material=$next): $ramp", ramp.zipWithNext().all { (a, b) -> a <= b + .005f })
         }
     }
 
     @androidx.test.filters.SdkSuppress(minSdkVersion = 33)
     @Test fun tintLiftsShadowsMoreThanHighlightsWithoutBleachingYellow() {
         org.junit.Assume.assumeTrue("Per-pixel tone mapping requires runtime shaders", Build.VERSION.SDK_INT >= 33)
-        var tint by mutableFloatStateOf(0f)
-        compose.setContent { LocalicaTheme { CompositionLocalProvider(LocalGlassAppearance provides
-            io.github.anastaci1a.localica.navigation.GlassAppearance(blur = 0f, whiteTint = tint, contrast = 0f, shadowStrength = 0f)) {
+        var material by mutableStateOf(GlassMaterial.Clear)
+        compose.setContent { LocalicaTheme {
             Box(Modifier.fillMaxSize()) {
                 val source = rememberFrostedBackdrop(Unit)
                 Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(source)) {
                     val colors = listOf(Color(.03f, .03f, .03f), Color(.4f, .4f, .4f), Color(.9f, .9f, .9f), Color.Yellow)
                     colors.forEachIndexed { i, color -> drawRect(color, Offset(size.width * i / 4f, 0f), Size(size.width / 4f, size.height)) }
                 }
-                LiquidGlassSurface(Modifier.align(Alignment.Center).fillMaxWidth().height(96.dp).testTag("tonal-lens"), source, refraction = 0f)
+                LiquidGlassSurface(Modifier.align(Alignment.Center).fillMaxWidth().height(96.dp).testTag("tonal-lens"), source, refraction = 0f, material = material)
             }
-        } } }
+        } }
         fun colors() = compose.onNodeWithTag("tonal-lens").captureToImage().toPixelMap().let { pixels ->
             (0..3).map { pixels[(pixels.width * (it + .5f) / 4).toInt(), pixels.height / 2] }
         }
         val original = colors()
-        compose.runOnIdle { tint = .18f }
+        compose.runOnIdle { material = GlassMaterial.Selector }
         val toned = colors()
         val lift = (0..2).map { toned[it].red - original[it].red }
-        assertTrue("Shadows receive a visible, stronger lift: $lift", lift[0] > .15f && lift[0] > lift[1] && lift[1] > lift[2])
-        assertTrue("Highlights remain close to their original brightness", lift[2] < .02f)
+        assertTrue("Shadows receive a visible, stronger lift: $lift", lift[0] > .12f && lift[0] > lift[1] && lift[1] > lift[2])
+        assertTrue("Highlights are never lifted towards white", lift[2] < .02f)
         assertTrue("Bright yellow retains saturation: ${toned[3]}", toned[3].blue < .04f)
-        compose.runOnIdle { tint = 1f }
-        assertTrue("Full tint remains available", colors().all { it.red > .98f && it.green > .98f && it.blue > .98f })
     }
 
     @Test fun paddedBackdropDoesNotExpandAContentSizedControl() {
         val contacts = List(6) { GlassContact() }
-        compose.setContent { ClearGlassTheme { Box(Modifier.fillMaxSize()) {
+        compose.setContent { LocalicaTheme { Box(Modifier.fillMaxSize()) {
             val source = rememberFrostedBackdrop(Unit)
             Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(source)) { drawRect(Color.Blue) }
             Column {
-                LiquidGlassSurface(Modifier.fillMaxWidth().testTag("content-sized-lens"), source) {
+                LiquidGlassSurface(Modifier.fillMaxWidth().testTag("content-sized-lens"), source, material = GlassMaterial.Clear) {
                     Box(Modifier.fillMaxWidth().height(40.dp))
                 }
                 androidx.compose.material3.Text("Below the control")
                 Box { contacts.forEachIndexed { index, contact ->
                     val side = listOf(119, 120, 160)[index % 3].dp
                     LiquidGlassSurface(Modifier.size(if (index < 3) side else 40.dp, if (index < 3) 40.dp else side),
-                        source, sharedContact = contact)
+                        source, sharedContact = contact, material = GlassMaterial.Clear)
                 } }
             }
         } } }
@@ -144,13 +139,13 @@ class LiquidGlassTest {
 
     @Test fun transparentListPixelsLeaveTheDrawerVisibleThroughTheLens() {
         lateinit var source: FrostedBackdrop
-        compose.setContent { ClearGlassTheme { Box(Modifier.fillMaxSize().background(Color.Red)) {
+        compose.setContent { LocalicaTheme { Box(Modifier.fillMaxSize().background(Color.Red)) {
             source = rememberFrostedBackdrop(Unit)
             Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(source)) {
                 // A transparent list over a drawer must not replace that drawer with raw artwork.
                 drawRect(Color.Blue, Offset(size.width / 2, 0f), Size(size.width / 2, size.height))
             }
-            LiquidGlassSurface(Modifier.align(Alignment.Center).size(300.dp, 96.dp).testTag("transparent-lens"), source)
+            LiquidGlassSurface(Modifier.align(Alignment.Center).size(300.dp, 96.dp).testTag("transparent-lens"), source, material = GlassMaterial.Clear)
         } } }
         // Below API 33 the average draws only once the asynchronous backdrop snapshot exists; until then the
         // lens shows the raw parent, which is not what this contract measures.
@@ -175,14 +170,14 @@ class LiquidGlassTest {
     private fun verifyLens(dark: Boolean) {
         lateinit var source: FrostedBackdrop
         var swapped by mutableStateOf(false)
-        compose.setContent { ClearGlassTheme { Box(Modifier.fillMaxSize()) {
+        compose.setContent { LocalicaTheme { Box(Modifier.fillMaxSize()) {
             // Keep the scene key constant: explicit invalidation also covers settled list scrolls.
             source = rememberFrostedBackdrop(Unit, dark = dark)
             Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(source)) {
                 drawRect(if (swapped) Color.Blue else Color.Red, size = Size(size.width / 2, size.height))
                 drawRect(if (swapped) Color.Red else Color.Blue, topLeft = Offset(size.width / 2, 0f), size = Size(size.width / 2, size.height))
             }
-            LiquidGlassSurface(Modifier.align(Alignment.Center).size(if (dark) 96.dp else 300.dp, 96.dp).testTag("lens"), source) {
+            LiquidGlassSurface(Modifier.align(Alignment.Center).size(if (dark) 96.dp else 300.dp, 96.dp).testTag("lens"), source, material = GlassMaterial.Clear) {
                 Box(Modifier.align(Alignment.Center).size(12.dp).background(Color.Black).testTag("foreground"))
             }
         } } }
@@ -206,12 +201,5 @@ class LiquidGlassTest {
             val color = updated[updated.width / 4, updated.height / 2]
             color.blue > color.red + .15f
         }
-    }
-}
-
-@Composable
-internal fun ClearGlassTheme(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalGlassAppearance provides io.github.anastaci1a.localica.navigation.GlassAppearance(blur = 0f, whiteTint = 0f, contrast = 0f)) {
-        LocalicaTheme(content = content)
     }
 }

@@ -69,7 +69,7 @@ class ShadowSchedulingOracleTest {
         val cache = remember(scope) { RetainedGlassShadow(scope) }
         SideEffect { created(cache) }
         Box(Modifier.size(40.dp).drawBehind {
-            with(cache) { draw(listOf(RoundRect(0f, 0f, size.width, size.height, CornerRadius(12.dp.toPx())) to 1f), 1f, 1f) }
+            with(cache) { draw(listOf(RoundRect(0f, 0f, size.width, size.height, CornerRadius(12.dp.toPx())) to 1f), 1f) }
         })
     }
 }

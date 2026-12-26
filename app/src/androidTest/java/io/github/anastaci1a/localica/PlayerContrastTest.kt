@@ -14,7 +14,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import io.github.anastaci1a.localica.localicaComposeRule as createComposeRule
 import androidx.compose.ui.unit.dp
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.ui.*
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -37,21 +36,19 @@ class PlayerContrastTest {
             whiteWash.getPixel(whiteWash.width / 2, whiteWash.height - 1))
         val palette = sampled.copy(wash = whiteWash, softWash = whiteWash)
         assertFalse("White bottom must not flip page-wide ink", palette.isLight())
-        var appearance by mutableStateOf(GlassAppearance(contrast = 0f))
+        var tone by mutableStateOf(GlassTone(0f, !palette.isLight()))
         compose.setContent { LocalicaTheme {
-            CompositionLocalProvider(LocalGlassAppearance provides appearance) {
-                PlayerBackdrop(palette, Modifier.size(160.dp, 300.dp).testTag("extension"),
-                    fullArtBlend = 1f, artHeight = 100f, artWidth = 100f,
-                    tone = GlassTone(appearance.contrast, appearance.contrastWeight, !palette.isLight()))
-            }
+            PlayerBackdrop(palette, Modifier.size(160.dp, 300.dp).testTag("extension"),
+                fullArtBlend = 1f, artHeight = 100f, artWidth = 100f,
+                tone = tone)
         } }
         fun bottom() = compose.onNodeWithTag("extension").captureToImage().toPixelMap().let { it[it.width / 2, it.height - 10].red }
         compose.waitUntil(5000) { bottom() > .9f }
         val original = bottom()
-        compose.runOnIdle { appearance = appearance.copy(contrast = .5f, contrastWeight = 2f) }
+        compose.runOnIdle { tone = tone.copy(trim = .5f) }
         compose.waitUntil(5000) { bottom() < .6f }
-        assertEquals("White extension uses the same configured curve as glass", GlassTone(.5f, 2f, true).channel(original), bottom(), .025f)
-        compose.runOnIdle { appearance = appearance.copy(contrast = 0f) }
+        assertEquals("White extension uses the same curve as glass", GlassTone(.5f, true).channel(original), bottom(), .025f)
+        compose.runOnIdle { tone = tone.copy(trim = 0f) }
         compose.waitUntil(5000) { bottom() > .9f }
     }
 

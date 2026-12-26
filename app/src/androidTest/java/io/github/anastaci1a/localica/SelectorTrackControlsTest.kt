@@ -17,7 +17,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.anastaci1a.localica.navigation.MainTab
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.ui.*
 import org.junit.Assert.*
 import org.junit.Rule
@@ -37,20 +36,18 @@ class SelectorTrackControlsTest {
             reviewView = LocalView.current
             val backdrop = rememberFrostedBackdrop(Unit)
             source = backdrop
-            CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance(blur = 0f, whiteTint = 0f, contrast = 0f)) {
-                Box(Modifier.fillMaxSize().testTag("selector-review"), contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(backdrop)) {
-                        val cell = 24.dp.toPx()
-                        for (y in 0..(size.height / cell).toInt()) for (x in 0..(size.width / cell).toInt())
-                            drawRect(if ((x + y) % 2 == 0) Color(0xffc8e5ef) else Color(0xffe8d9bc),
-                                Offset(x * cell, y * cell), Size(cell, cell))
-                    }
-                    Box(Modifier.size(280.dp, 64.dp)) {
-                        SlidingTabs(listOf(MainTab.Home, MainTab.Library, MainTab.Songs), MainTab.Home,
-                            { 0f }, source = backdrop) {}
-                    }
-                    PresentationMarker(Modifier.align(Alignment.TopStart)) { reviewStage }
+            Box(Modifier.fillMaxSize().testTag("selector-review"), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(backdrop)) {
+                    val cell = 24.dp.toPx()
+                    for (y in 0..(size.height / cell).toInt()) for (x in 0..(size.width / cell).toInt())
+                        drawRect(if ((x + y) % 2 == 0) Color(0xffc8e5ef) else Color(0xffe8d9bc),
+                            Offset(x * cell, y * cell), Size(cell, cell))
                 }
+                Box(Modifier.size(280.dp, 64.dp)) {
+                    SlidingTabs(listOf(MainTab.Home, MainTab.Library, MainTab.Songs), MainTab.Home,
+                        { 0f }, source = backdrop) {}
+                }
+                PresentationMarker(Modifier.align(Alignment.TopStart)) { reviewStage }
             }
         } }
         if (android.os.Build.VERSION.SDK_INT < 33) compose.waitUntil(10000) { source?.snapshot != null }

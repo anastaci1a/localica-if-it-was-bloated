@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.*
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.navigation.GlassRendererMode
 import io.github.anastaci1a.localica.ui.*
 import org.junit.Assert.*
@@ -206,20 +205,18 @@ class GlassTouchLightTest {
         val runtime = GlassRendererRuntime(GlassRendererMode.Normal)
         var ownerSpeed = 1f
         lateinit var source: FrostedBackdrop
-        compose.setContent { CompositionLocalProvider(LocalGlassRendererRuntime provides runtime) { EngineTheme(clear = true) { MaterialTheme(colorScheme = darkColorScheme()) {
-            CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance(contrast = 0f)) {
-                val speed = LocalMotionSpeed.current
-                SideEffect { ownerSpeed = speed }
-                source = rememberFrostedBackdrop(Unit, dark = true)
-                Box(Modifier.size(240.dp, 160.dp).testTag("frame")) {
-                    Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(source)) {
-                        drawRect(background)
-                        repeat(12) { x -> drawRect(if (x % 2 == 0) Color(0xffac7370) else Color(0xff537b9c),
-                            Offset(x * size.width / 12, 0f), Size(size.width / 12, size.height)) }
-                    }
-                    LiquidGlassSurface(Modifier.padding(24.dp).size(160.dp, 80.dp).testTag("light"), source,
-                        cornerRadius = 24.dp, shadow = false, sharedContact = contact, contactPresentation = { GlassShape() })
+        compose.setContent { CompositionLocalProvider(LocalGlassRendererRuntime provides runtime) { EngineTheme { MaterialTheme(colorScheme = darkColorScheme()) {
+            val speed = LocalMotionSpeed.current
+            SideEffect { ownerSpeed = speed }
+            source = rememberFrostedBackdrop(Unit, dark = true)
+            Box(Modifier.size(240.dp, 160.dp).testTag("frame")) {
+                Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(source)) {
+                    drawRect(background)
+                    repeat(12) { x -> drawRect(if (x % 2 == 0) Color(0xffac7370) else Color(0xff537b9c),
+                        Offset(x * size.width / 12, 0f), Size(size.width / 12, size.height)) }
                 }
+                LiquidGlassSurface(Modifier.padding(24.dp).size(160.dp, 80.dp).testTag("light"), source,
+                    cornerRadius = 24.dp, shadow = false, sharedContact = contact, contactPresentation = { GlassShape() })
             }
         } } } }
         compose.awaitGlassBackingSnapshot(source)

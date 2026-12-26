@@ -410,8 +410,7 @@ internal fun FrostedSurface(modifier: Modifier = Modifier, shape: RoundedCornerS
     val location = remember { BackdropLocation() }
     val lightMix = source?.lightMix ?: 0f
     val dark = lightMix >= .5f
-    val appearance = LocalGlassAppearance.current
-    val tone = GlassTone.mixed(appearance.contrast, appearance.contrastWeight, lightMix)
+    val tone = GlassTone.mixed(GlassMaterial.Regular.trim, lightMix)
     val toneRenderer = remember { lazy { if (Build.VERSION.SDK_INT >= 33) GlassToneRenderer() else null } }
     val fallbackColor = tone.color(MaterialTheme.colorScheme.surface)
     val foreground = if (flat) MaterialTheme.colorScheme.onSurface else lerp(MaterialTheme.colorScheme.onSurface, Color.White, lightMix)
@@ -420,7 +419,7 @@ internal fun FrostedSurface(modifier: Modifier = Modifier, shape: RoundedCornerS
     val material = rememberFrostedBackdrop(tone, dark = dark, lightMix = lightMix)
     val density = LocalDensity.current
     SideEffect { material.parent = source; material.materialOnly = true; material.materialCorner = with(density) { 28.dp.toPx() } }
-    ShadowPlanePanel(modifier, shape, shadow, appearance.shadowStrength, appearance.shadowSpread, Modifier.clip(shape)
+    ShadowPlanePanel(modifier, shape, shadow, GlassShadowStrength, Modifier.clip(shape)
         .backdropLocation(location)
         .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = .8f + (.38f - .8f) * lightMix),
             Color.White.copy(alpha = .06f), Color.White.copy(alpha = .17f))), shape)) {

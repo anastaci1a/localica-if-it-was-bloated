@@ -19,7 +19,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.ui.*
 import io.github.anastaci1a.localica.ui.engine.*
 import org.junit.Assert.assertTrue
@@ -34,8 +33,7 @@ class LiftShadowContinuityTest {
         var selected by mutableStateOf(false)
         lateinit var selection: SelectionScene
         compose.setContent { LocalicaTheme {
-            CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.Black,
-                LocalGlassAppearance provides GlassAppearance(shadowStrength = 1f, shadowSpread = 1f)) {
+            CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.Black) {
                 Box(Modifier.size(300.dp, 320.dp).background(Color.White).testTag("lift-shadow-scene")) {
                     ConnectedSelectionHost(Modifier.fillMaxSize()) {
                         selection = checkNotNull(LocalSelectionScene.current)
@@ -49,8 +47,10 @@ class LiftShadowContinuityTest {
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
         val d = compose.density.density
-        val probe = ShadowFrameProbe(Rect(130*d, 160*d, 170*d, 164*d))
-        val reference = ShadowFrameProbe(Rect(130*d, 160*d, 170*d, 164*d))
+        // The lifted body ends at 153.3 dp; the strongest part of its shadow lies just below.
+        val region = Rect(130*d, 155*d, 170*d, 159*d)
+        val probe = ShadowFrameProbe(region)
+        val reference = ShadowFrameProbe(region)
         reference.observeLuminance(1f)
         val scene = compose.onNodeWithTag("lift-shadow-scene")
         probe.sample(scene.captureNativeFrame())
@@ -70,16 +70,16 @@ class LiftShadowContinuityTest {
                         drawContext.canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint())
                         val body = selection.lastDrawnRegions.firstOrNull()
                         if (body != null) glassShadows(listOf(RoundRect(body.bounds, CornerRadius(body.corner ?: 0f)) to 1f),
-                            selection.regions.values.single().visibility(), 1f, GlassShadowGeometry(), rasterizing = true)
+                            .12f * selection.regions.values.single().visibility(), GlassShadowGeometry(), rasterizing = true)
                         drawContext.canvas.restore()
                     }
                 }
                 assertEquals("Lift matches its uninterrupted direct shadow", reference.sample(expectedImage), actual, 2f/255f)
                 ShadowFrameProbe.assertSpreadEdge(image,
-                    Rect(130*d, 186*d, 170*d, 188*d), Rect(130*d, 188*d, 170*d, 190*d), .02f, "single selection")
+                    Rect(130*d, 175*d, 170*d, 177*d), Rect(130*d, 177*d, 170*d, 179*d), .02f, "single selection")
             }
         }
-        assertTrue("The probe must observe the lift shadow", probe.luminances.min() < .97f)
+        assertTrue("The probe must observe the lift shadow", probe.luminances.min() < .975f)
         probe.assertContinuous(reference.maximumDelta + 2f/255f, "single selection lift")
     }
 }

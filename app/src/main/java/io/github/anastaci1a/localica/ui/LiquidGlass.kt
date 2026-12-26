@@ -1,7 +1,5 @@
 package io.github.anastaci1a.localica.ui
 
-import io.github.anastaci1a.localica.navigation.GlassAppearance
-import io.github.anastaci1a.localica.navigation.GlassBlurDefault
 import android.os.Build
 import io.github.anastaci1a.localica.ui.engine.CompositorRecording
 import io.github.anastaci1a.localica.ui.engine.rememberCompositorRecording
@@ -42,14 +40,23 @@ import androidx.compose.ui.unit.Dp
 
 internal fun glassBackdropBlurRadius(density: Float): Float {
     val k = density.coerceIn(2f, 3f)
-    return (if (k <= 2.625f) 5.165593576f + (5.755008754f - 5.165593576f) * ((k - 2f) / .625f) else 5.755008754f + (6.062170952f - 5.755008754f) * ((k - 2.625f) / .375f)) / (.5f * GlassBlurDefault)
+    return (if (k <= 2.625f) 5.165593576f + (5.755008754f - 5.165593576f) * ((k - 2f) / .625f) else 5.755008754f + (6.062170952f - 5.755008754f) * ((k - 2.625f) / .375f)) / (.5f * GlassMaterial.Regular.blur)
 }
 internal val NavigationPillHeight = 64.dp
 internal val CompactControlSize = NavigationPillHeight * .8f
 internal const val RaisedGlassDepthScale = 1.3f
 internal const val BottomPillDepthScale = .72f
 internal val MiniArtworkSize = 32.dp
-internal val LocalGlassAppearance = compositionLocalOf { GlassAppearance() }
+private const val GlassRestingDepth = 1.35f
+
+/** The looks a glass surface can have. [trim] compresses the backdrop toward its ink's contrast. */
+internal enum class GlassMaterial(val blur: Float, val whiteTint: Float, val trim: Float) {
+    Regular(.2f, .06f, .25f), Selector(.3f, .16f, .25f), Clear(0f, 0f, 0f);
+
+    /** Clear glass keeps [blur] of the full radius; a frosted panel reaches all of it. */
+    fun blurRadius(full: Float, frost: Float): Float = full * (blur + (1f - blur) * frost)
+}
+
 internal val LocalGlassContactName = staticCompositionLocalOf { "" }
 internal val LocalGlassContactTrace = staticCompositionLocalOf<((String, String, Offset, Boolean) -> Unit)?> { null }
 
@@ -79,7 +86,7 @@ internal data class GlassSurfaceDrawObservation(
     val toneTrim: Float, val toneWeight: Float, val tintArgb: Int,
     val panel: Float, val frost: Float, val suppliedHomeWeight: Float,
     val blur: Float, val whiteTint: Float, val depth: Float, val depthScale: Float, val refraction: Float,
-    val shadowEnabled: Boolean, val shadowStrength: Float, val shadowSpread: Float,
+    val shadowEnabled: Boolean,
     val shadowGroupIdentity: Int?, val shadowInModal: Boolean?, val silhouettePresent: Boolean,
     /** Light-ink fraction of the tone and ink actually drawn (0 dark ink, 1 light ink); fractional while a polarity change eases. */
     val toneLightMix: Float = if (lightInk) 1f else 0f, val coatingLightMix: Float = if (coatingDark) 1f else 0f,
@@ -226,7 +233,7 @@ internal data class GlassSurfacePresentation(val radius: Dp?, val frost: Float, 
 internal fun LiquidGlassSurface(modifier: Modifier = Modifier,
     source: FrostedBackdrop? = LocalFrostedBackdrop.current, tint: Color = Color.Transparent,
     cornerRadius: Dp? = null, frostProgress: Float = 0f, pressFeedback: Boolean = true, refraction: Float = 1f, inkOverride: Color? = null, shadow: Boolean = true,
-    body: () -> GlassShape = { GlassShape() }, panelProgress: Float = 0f, panelMix: Float? = null, depthScale: Float = modifier.glassDepthScale(),
+    body: () -> GlassShape = { GlassShape() }, panelProgress: Float = 0f, panelMix: Float? = null, depthScale: Float = modifier.glassDepthScale(), material: GlassMaterial = GlassMaterial.Regular,
     homeSource: FrostedBackdrop? = null, homeWeight: () -> Float = { 0f },
     homeBounds: (() -> androidx.compose.ui.geometry.Rect)? = null,
     homeFootprint: (() -> HomeBackdropFootprint?)? = null,
@@ -241,7 +248,6 @@ internal fun LiquidGlassSurface(modifier: Modifier = Modifier,
     val drawObserver = glassDrawObserver()
     // Do not create diagnostic state, closures, geometry or modifiers for ordinary/null callers.
     val observedShadowGroup = if (drawObserver == null) null else LocalSurfaceShadows.current
-    val observedShadowAppearance = if (drawObserver == null) null else LocalGlassAppearance.current
     val observedClock = if (drawObserver == null) null else io.github.anastaci1a.localica.ui.engine.LocalClockOwner.current
     val visible = LocalGlassVisible.current
     if (visible && renderer.backend == GlassBackend.AverageFallback) {
@@ -251,14 +257,13 @@ internal fun LiquidGlassSurface(modifier: Modifier = Modifier,
     val location = remember { BackdropLocation() }
     var surfaceSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val view = LocalView.current
-    val appearance = LocalGlassAppearance.current
     // The page owns ink polarity. A control never flips independently as content
     // scrolls beneath it, and no GPU readback is needed to choose its foreground.
     val lightMix = panelMix ?: inkOverride?.let { if (it.luminance() > .5f) 1f else 0f } ?: (source?.lightMix ?: 0f)
     val dark = lightMix >= .5f
     val frost = frostProgress.coerceIn(0f, 1f)
     val panel = panelProgress.coerceIn(0f, 1f)
-    val tone = GlassTone.mixed(appearance.contrast, appearance.contrastWeight, lightMix)
+    val tone = GlassTone.mixed(material.trim, lightMix)
     val ink = if (flat) MaterialTheme.colorScheme.onSurface else inkOverride ?: lerp(Color(0xFF202124), Color.White, lightMix)
     val anchor = modifier.glassSurfaceAnchor(source, cornerRadius)
     val contact = rememberGlassContact(anchor?.contact ?: sharedContact, bodyOverride)
@@ -312,7 +317,7 @@ internal fun LiquidGlassSurface(modifier: Modifier = Modifier,
         })
         .backdropLocation(location).onGloballyPositioned { surfaceSize = it.size }, propagateMinConstraints = true) {
         val blurRadius = glassBackdropBlurRadius(density.density)
-        val blur = blurRadius * (appearance.blur + (1f - appearance.blur) * frost)
+        val blur = material.blurRadius(blurRadius, frost)
         val room = padding + (flight?.overhang ?: 0f)
         if (!flat && visible && source != null && Build.VERSION.SDK_INT >= 33) {
             // Crossing into panel scattering must not swap backing resolution in
@@ -321,15 +326,15 @@ internal fun LiquidGlassSurface(modifier: Modifier = Modifier,
             val scattering = ((blur - 1f) / 5f).coerceIn(0f, 1f)
             val resolution = 1f - .5f * scattering * scattering * (3f - 2f * scattering)
             FilteredBackdrop(Modifier.matchParentSize(), source, location, resolution, room,
-                homeSource, homeWeight, MaterialAverageStyle(appearance.whiteTint * (1f - panel), tone), homeBounds, homeFootprint,
-                resolutionReader = presentation?.let { read -> { val b = blurRadius * (appearance.blur + (1f - appearance.blur) * read().frost.coerceIn(0f, 1f))
+                homeSource, homeWeight, MaterialAverageStyle(material.whiteTint * (1f - panel), tone), homeBounds, homeFootprint,
+                resolutionReader = presentation?.let { read -> { val b = material.blurRadius(blurRadius, read().frost.coerceIn(0f, 1f))
                     val scatter = ((b - 1f) / 5f).coerceIn(0f, 1f); 1f - .5f * scatter * scatter * (3f - 2f * scatter) } },
-                averageReader = presentation?.let { read -> { MaterialAverageStyle(appearance.whiteTint * (1f - read().panel.coerceIn(0f, 1f)), tone) } }) { extent, resolution, flatWeight ->
+                averageReader = presentation?.let { read -> { MaterialAverageStyle(material.whiteTint * (1f - read().panel.coerceIn(0f, 1f)), tone) } }) { extent, resolution, flatWeight ->
                 val frame = presentation?.invoke()
                 val cornerRadius = if (frame != null) frame.radius else cornerRadius
                 val panel = frame?.panel?.coerceIn(0f, 1f) ?: panel
                 val refraction = frame?.refraction ?: refraction
-                val blur = frame?.let { blurRadius * (appearance.blur + (1f - appearance.blur) * it.frost.coerceIn(0f, 1f)) } ?: blur
+                val blur = frame?.let { material.blurRadius(blurRadius, it.frost.coerceIn(0f, 1f)) } ?: blur
                 val pad = room * resolution
                 val radius = (cornerRadius?.let { with(density) { it.toPx() } }?.times(resolution)
                     ?: ((extent.minDimension - 2 * pad) / 2)).coerceAtLeast(0f)
@@ -339,8 +344,8 @@ internal fun LiquidGlassSurface(modifier: Modifier = Modifier,
                     outline?.geometry?.let { it.copy(bounds = it.bounds.translate(Offset(pad, pad))) }
                         ?: LensGeometry(androidx.compose.ui.geometry.Rect(pad, pad, extent.width - pad, extent.height - pad), radius),
                     blur * resolution,
-                    appearance.depth * depthScale * thickness,
-                    power = refraction, whiteTint = appearance.whiteTint * (1f - panel), illumination = 1f - flatWeight,
+                    GlassRestingDepth * depthScale * thickness,
+                    power = refraction, whiteTint = material.whiteTint * (1f - panel), illumination = 1f - flatWeight,
                     flattening = io.github.anastaci1a.localica.ui.engine.glassBodyFlattening(thickness), tone = tone,
                     map = outline?.field, origin = Offset(pad, pad), fieldWeight = outline?.description?.fieldWeight ?: 1f,
                     circles = outline?.description?.circles?.let { (a, b) -> a + Offset(pad, pad) to b + Offset(pad, pad) },
@@ -354,8 +359,8 @@ internal fun LiquidGlassSurface(modifier: Modifier = Modifier,
             AverageBackdrop(Modifier.matchParentSize().then(if (flight == null) Modifier else Modifier.drawWithContent {
                 scale(16f) { this@drawWithContent.drawContent() }
             }), source, location,
-                MaterialAverageStyle(appearance.whiteTint * (1f - panel), tone), homeSource, homeWeight, homeBounds, homeFootprint,
-                styleReader = presentation?.let { read -> { MaterialAverageStyle(appearance.whiteTint * (1f - read().panel.coerceIn(0f, 1f)), tone) } })
+                MaterialAverageStyle(material.whiteTint * (1f - panel), tone), homeSource, homeWeight, homeBounds, homeFootprint,
+                styleReader = presentation?.let { read -> { MaterialAverageStyle(material.whiteTint * (1f - read().panel.coerceIn(0f, 1f)), tone) } })
         }
         Canvas(Modifier.matchParentSize()) {
             val frame = presentation?.invoke()
@@ -399,7 +404,6 @@ internal fun LiquidGlassSurface(modifier: Modifier = Modifier,
             // to new snapshot state or mark a motion presented; construction AND callback failures are isolated from rendering.
             if (drawObserver != null) try {
                 observedClock?.observe {
-                    val shadows = requireNotNull(observedShadowAppearance)
                     val coordinates = location.coordinates?.takeIf { it.isAttached }
                     val localCorners = listOf(Offset.Zero, Offset(size.width, 0f),
                         Offset(size.width, size.height), Offset(0f, size.height))
@@ -418,8 +422,8 @@ internal fun LiquidGlassSurface(modifier: Modifier = Modifier,
                         ink.toArgb(), inkOverride != null,
                         dark, dark, tone.trim, tone.weight, tint.toArgb(), panel, frost,
                         // Supplied reader sampled here, NOT the private filter's admitted/clamped blend.
-                        homeWeight(), appearance.blur, appearance.whiteTint, appearance.depth, depthScale, refraction,
-                        shadow, shadows.shadowStrength, shadows.shadowSpread,
+                        homeWeight(), material.blur, material.whiteTint, GlassRestingDepth, depthScale, refraction,
+                        shadow,
                         surfaceDrawIdentity(observedShadowGroup),
                         anchor?.modalPresent, silhouette != null, lightMix, lightMix, homeBounds?.invoke()?.surfaceDrawScalars(),
                         homeFootprint?.invoke()?.let { f -> listOf(f.size.width, f.size.height) + f.localToScreen.let { listOf(it.xx, it.xy, it.yx, it.yy, it.tx, it.ty) } },

@@ -33,7 +33,6 @@ import io.github.anastaci1a.localica.lyrics.LyricLine
 import io.github.anastaci1a.localica.lyrics.LyricSource
 import io.github.anastaci1a.localica.lyrics.LyricsResult
 import io.github.anastaci1a.localica.lyrics.ParsedLyrics
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.ui.*
 import org.junit.Assert.*
 import org.junit.Rule
@@ -63,7 +62,6 @@ class LyricsReturnBackdropTest {
         var document by mutableStateOf(document('M'))
         var incoming by mutableStateOf<ParsedLyrics?>(null)
         var position by mutableLongStateOf(30_000L)
-        var depth by mutableFloatStateOf(.6f)
         var optics by mutableStateOf(true)
         var art by mutableStateOf(Color.Blue)
         var alpha by mutableFloatStateOf(1f)
@@ -86,18 +84,15 @@ class LyricsReturnBackdropTest {
         val button = returnBounds()
         assertTrue("Fixture must put green lyric ink behind the button", green(direct, button) > .04f)
         compose.runOnIdle { state.optics = true }
-        val shallow = capture("shallow")
-        assertTrue("Return glass must contain lyric ink, not just artwork", green(shallow, button) > .025f)
+        val glass = capture("glass")
+        assertTrue("Return glass must contain lyric ink, not just artwork", green(glass, button) > .025f)
         assertEquals("The sampled glyphs retain the actual bottom-viewport fade, not raw text alpha",
-            green(direct, button), green(shallow, localBounds(compose.onNodeWithTag(ProbeTag))), .012f)
+            green(direct, button), green(glass, localBounds(compose.onNodeWithTag(ProbeTag))), .012f)
         assertTrue("Artwork-only negative control cannot contain green lyric ink",
-            green(shallow, referenceBounds()) < .015f)
+            green(glass, referenceBounds()) < .015f)
 
-        compose.runOnIdle { state.depth = 2f }
-        val deep = capture("deep")
-        assertChromaMoves("Changing depth must refract the recorded glyphs, not expose direct underlay", shallow, deep, button, green = true)
-        assertEquals("Depth cannot alter uncovered lyrics", uncoveredGreen(shallow, button), uncoveredGreen(deep, button), .003f)
-        assertTrue("Depth/illumination alone cannot create lyric chroma", green(deep, referenceBounds()) < .015f)
+        assertChromaMoves("The lens must filter the recorded glyphs, not expose direct underlay", direct, glass, button, green = true)
+        assertEquals("The lens cannot alter uncovered lyrics", uncoveredGreen(direct, button), uncoveredGreen(glass, button), .003f)
 
         // A large enough displacement leaves only whitespace beneath the fixed
         // control. A cached pre-scroll source would still contain the green M.
@@ -105,11 +100,11 @@ class LyricsReturnBackdropTest {
         scrollBy(distance)
         val moved = capture("scrolled-away")
         assertTrue("Settled sources must follow scrolling",
-            green(moved, button) < green(deep, button) * .25f + .005f)
+            green(moved, button) < green(glass, button) * .25f + .005f)
         scrollBy(-distance)
         val returned = capture("scrolled-back")
         assertEquals("The source remains registered after reversing the scroll",
-            green(deep, button), green(returned, button), .025f)
+            green(glass, button), green(returned, button), .025f)
 
         compose.runOnIdle { state.position = 31_000L }
         val reemphasized = capture("new-active-line")
@@ -148,10 +143,10 @@ class LyricsReturnBackdropTest {
         // player, inside its stable 320 dp layout in both directions.
         val sequence = poses + poses.dropLast(1).asReversed()
         for ((index, pose) in sequence.withIndex()) {
-            compose.runOnIdle { state.pose = pose; state.depth = .6f }
+            compose.runOnIdle { state.pose = pose; state.optics = true }
             compose.onNodeWithContentDescription(ReturnLabel).assertIsDisplayed()
             updateSampleOrigin()
-            val shallow = capture("viewport-$index-shallow")
+            val glass = capture("viewport-$index-glass")
             val button = returnBounds()
             val probe = localBounds(compose.onNodeWithTag(ProbeTag))
             assertSame("Viewport motion must retain the active sampling scene", source, requireNotNull(sampledScene).source)
@@ -164,26 +159,24 @@ class LyricsReturnBackdropTest {
             assertEquals("Inner lyric layout must not resize with the viewport", 320f, list.getUnclippedBoundsInRoot().height.value, 1f)
             assertEquals("Viewport motion must not scroll or replace the lyric document", initialRowOffset,
                 (selected.getUnclippedBoundsInRoot().top - list.getUnclippedBoundsInRoot().top).value, 1f)
-            assertTrue("The moving lens must still sample actual lyric ink", green(shallow, button) > .025f)
-            assertTrue("Artwork-only control cannot acquire lyric ink during motion", green(shallow, referenceBounds()) < .015f)
+            assertTrue("The moving lens must still sample actual lyric ink", green(glass, button) > .025f)
+            assertTrue("Artwork-only control cannot acquire lyric ink during motion", green(glass, referenceBounds()) < .015f)
 
             compose.runOnIdle { state.optics = false }
             val direct = capture("viewport-$index-direct")
             assertTrue("Every held viewport must contain real glyph pixels behind its return control", green(direct, button) > .04f)
             assertEquals("Moving source must match the displayed clipped/faded viewport, not stale or raw glyphs",
-                green(direct, button), green(shallow, probe), .012f)
-            compose.runOnIdle { state.optics = true; state.depth = 2f }
-            val deep = capture("viewport-$index-deep")
-            assertChromaMoves("The actual return lens must refract glyphs at each held viewport", shallow, deep, button, green = true)
-            assertEquals("Changing lens depth must not alter uncovered moving lyrics",
-                uncoveredGreen(shallow, button), uncoveredGreen(deep, button), .003f)
+                green(direct, button), green(glass, probe), .012f)
+            assertChromaMoves("The actual return lens must filter glyphs at each held viewport", direct, glass, button, green = true)
+            assertEquals("The lens must not alter uncovered moving lyrics",
+                uncoveredGreen(direct, button), uncoveredGreen(glass, button), .003f)
 
             frames[pose]?.let { previous ->
                 assertEquals("Reversal must restore the presented return geometry", bounds.getValue(pose), button)
                 assertTrue("Reversal must restore the sampled glyph pattern, not retain the later viewport",
-                    interiorDifference(previous, shallow, button) < .015f)
+                    interiorDifference(previous, glass, button) < .015f)
             }
-            frames[pose] = shallow
+            frames[pose] = glass
             bounds[pose] = button
         }
         assertTrue("The fixture must move the return control, not only its contents",
@@ -207,26 +200,24 @@ class LyricsReturnBackdropTest {
         assertTrue("Outgoing green glyph pixels must intersect the sampled interior", green(direct, button) > .008f)
         assertTrue("Incoming red glyph pixels must intersect the sampled interior", red(direct, button) > .008f)
         compose.runOnIdle { state.optics = true }
-        val shallow = capture("overlap-shallow")
+        val glass = capture("overlap-glass")
         val probe = localBounds(compose.onNodeWithTag(ProbeTag))
-        assertTrue("The actual shared source contains both documents", green(shallow, probe) > .008f && red(shallow, probe) > .008f)
-        compose.runOnIdle { state.depth = 2f }
-        val deep = capture("overlap-deep")
-        assertChromaMoves("Outgoing document must remain in the shared return source", shallow, deep, button, green = true)
-        assertChromaMoves("Incoming document must enter that same source", shallow, deep, button, green = false)
-        assertEquals("Depth does not change direct outgoing glyphs", uncoveredChroma(shallow, button, true), uncoveredChroma(deep, button, true), .003f)
-        assertEquals("Depth does not change direct incoming glyphs", uncoveredChroma(shallow, button, false), uncoveredChroma(deep, button, false), .003f)
+        assertTrue("The actual shared source contains both documents", green(glass, probe) > .008f && red(glass, probe) > .008f)
+        assertChromaMoves("Outgoing document must remain in the shared return source", direct, glass, button, green = true)
+        assertChromaMoves("Incoming document must enter that same source", direct, glass, button, green = false)
+        assertEquals("The lens does not change direct outgoing glyphs", uncoveredChroma(direct, button, true), uncoveredChroma(glass, button, true), .003f)
+        assertEquals("The lens does not change direct incoming glyphs", uncoveredChroma(direct, button, false), uncoveredChroma(glass, button, false), .003f)
         assertTrue("Art-only control cannot manufacture either document's ink",
-            green(deep, referenceBounds()) < .015f && red(deep, referenceBounds()) < .015f)
+            green(glass, referenceBounds()) < .015f && red(glass, referenceBounds()) < .015f)
 
         compose.runOnIdle { state.alpha = .5f }
         val half = capture("overlap-half-reveal")
-        val overlap = interior(deep, probe).filter { point ->
-            deep[point.x.toInt(), point.y.toInt()].let { it.green > .08f && it.red > .04f }
+        val overlap = interior(glass, probe).filter { point ->
+            glass[point.x.toInt(), point.y.toInt()].let { it.green > .08f && it.red > .04f }
         }
         assertTrue("Fixture must include truly overlapping glyph coverage", overlap.size > 6)
         for (point in overlap) {
-            val fullColor = deep[point.x.toInt(), point.y.toInt()]
+            val fullColor = glass[point.x.toInt(), point.y.toInt()]
             val halfColor = half[point.x.toInt(), point.y.toInt()]
             assertEquals("Fade the combined green contribution once", fullColor.green * .5f, halfColor.green, .02f)
             assertEquals("Fade the combined red contribution once", fullColor.red * .5f, halfColor.red, .02f)
@@ -333,9 +324,7 @@ class LyricsReturnBackdropTest {
             MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(onSurface = Color.Green, onSurfaceVariant = Color.Red),
                 typography = MaterialTheme.typography.copy(headlineSmall = MaterialTheme.typography.headlineSmall.copy(
                     fontFamily = FontFamily.Monospace, fontSize = 24.sp, lineHeight = 28.sp))) {
-                CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance(depth = state.depth,
-                    blur = 0f, whiteTint = 0f, contrast = 0f, shadowStrength = 0f),
-                    LocalReducedMotion provides true,
+                CompositionLocalProvider(LocalReducedMotion provides true,
                     LocalLyricsBackdropObserver provides { scene, attached ->
                         if (attached) sampledScene = scene
                         else if (sampledScene === scene) sampledScene = null

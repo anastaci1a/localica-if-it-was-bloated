@@ -25,7 +25,7 @@ class MorphFacesTest {
     private var expanded by mutableStateOf(true)
     private val instances = mutableMapOf<Any, MutableSet<Any>>()
 
-    private fun content() = compose.setContent { EngineTheme(clear = true) {
+    private fun content() = compose.setContent { EngineTheme {
         Box(Modifier.size(320.dp, 120.dp).background(Color.White).testTag("scene"), contentAlignment = Alignment.Center) {
             MorphFaces(expanded, shared = { key ->
                 if (key == "label") {

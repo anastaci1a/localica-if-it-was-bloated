@@ -36,14 +36,13 @@ class SelectorFreeCornerPixelTest {
         var model by mutableStateOf(Model())
         compose.setContent { LocalicaTheme {
             CompositionLocalProvider(LocalDensity provides Density(scale),
-                LocalLayoutDirection provides if (model.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                LocalGlassAppearance provides LocalGlassAppearance.current.copy(blur = 0f, whiteTint = 0f, shadowStrength = .04f, contrast = 0f)) {
+                LocalLayoutDirection provides if (model.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                 val body = remember { mutableStateOf(GlassShape()) }
                 val current = frame(model)
                 val density = LocalDensity.current
                 Box(Modifier.size(224.dp).background(Color.Black), contentAlignment = AbsoluteAlignment.TopLeft) {
                     LiquidGlassSurface(Modifier.selectorTrackPlacement(current.bounds).then(Modifier.testTag("corner-lens")),
-                        source = null, tint = Color.White, pressFeedback = false, shadow = false,
+                        source = null, tint = Color.White, material = GlassMaterial.Clear, pressFeedback = false, shadow = false,
                         cornerRadius = with(density) { current.corner.toDp() }, body = { body.value }, depthScale = 1f,
                         silhouette = rememberSelectorSilhouette(current.contour()))
                 }

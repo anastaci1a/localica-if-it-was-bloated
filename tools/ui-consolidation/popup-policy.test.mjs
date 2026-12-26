@@ -5,7 +5,7 @@ import {checkPopupSource, ownsPopups, popupRules, popupOwners, auditPopupTree, p
 const screen='app/src/main/java/io/github/anastaci1a/localica/ui/Screen.kt';
 const rules=source=>new Set(checkPopupSource(screen,source).map(x=>x.rule));
 test('calibration note 6: named roles are pinned to their actual callers',()=>{
- assert.ok(rules('import io.github.anastaci1a.localica.ui.components.TriggerRole as Role\nfun f(){ println(Role.Selection); println(Role.Lyrics); println(Role.Navigation) }').has('ScreenPopupMotion'));
+ assert.ok(rules('import io.github.anastaci1a.localica.ui.components.TriggerRole as Role\nfun f(){ println(Role.Itself()); println(Role.Lyrics); println(Role.Navigation) }').has('ScreenPopupMotion'));
 });
 test('calibration note 7: anchor node registration belongs only to GlassShadow',()=>{
  assert.ok(rules('fun f(anchor: GlassAnchor){ anchor.glassAnchor(materialRole()) }').has('ScreenPopupTrigger'));

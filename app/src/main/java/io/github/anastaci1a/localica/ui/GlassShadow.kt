@@ -12,14 +12,16 @@ import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.offset
 import io.github.anastaci1a.localica.ui.engine.*
+import io.github.anastaci1a.localica.ui.spec.Clearance
+import io.github.anastaci1a.localica.ui.spec.StockUiSpec
 import kotlinx.coroutines.*
 
 /** Reserve the same extent that the shadow renderer actually draws. */
-@Composable internal fun glassShadowInset(): Dp = (6f + 28f * LocalGlassAppearance.current.shadowSpread).dp
+internal fun glassShadowInset(): Dp = StockUiSpec.clearance.getValue(Clearance.ShadowInset)
+internal const val GlassShadowStrength = .12f
 
 /** Lambda offset uses a surface-sized placement layer, clipping overflowing shadows
  * on legacy Android even without an alpha layer. Keep its placement-phase reads,
@@ -68,19 +70,17 @@ internal val LocalSurfaceShadows = staticCompositionLocalOf<ShadowPlane?> { null
  * Never hoist a scrolling page or modal's descendants into a window-wide group. */
 @Composable internal fun GlassShadowScope(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
     val plane = rememberShadowPlane()
-    val appearance = LocalGlassAppearance.current
     CompositionLocalProvider(LocalSurfaceShadows provides plane) {
-        ShadowPlaneHost(plane, appearance.shadowStrength, appearance.shadowSpread, modifier, content)
+        ShadowPlaneHost(plane, GlassShadowStrength, modifier, content)
     }
 }
 
 @Composable internal fun Modifier.surfaceGlassShadow(radius: Dp?, anchor: GlassAnchor?, group: ShadowPlane? = LocalSurfaceShadows.current, opacity: () -> Float = { 1f }): Modifier {
-    val appearance = LocalGlassAppearance.current
     val density = androidx.compose.ui.platform.LocalDensity.current
     val key = anchor ?: remember { Any() }
     val plane = group ?: rememberShadowPlane()
     val registration = anchor.glassAnchor(TriggerRole.MaterialSurface(plane))
-    val host = if (group == null) Modifier.shadowPlaneHost(plane, appearance.shadowStrength, appearance.shadowSpread) else Modifier
+    val host = if (group == null) Modifier.shadowPlaneHost(plane, GlassShadowStrength) else Modifier
     return this.then(host).glassCaster(plane, key, if (group == null) ({ 1f }) else opacity, onNode = registration, retained = (anchor?.surfaceNode) ?: anchor?.returningNode?.takeIf { it.windowRetained() }, inheritsBodyScale = group == null) {
             if (group != null) glassCasterBody(it, density, radius, anchor, opacity())
             else if (anchor?.modalPresent == true && anchor.surfaceNode?.windowRetained() != true) null else glassCasterBody(it, density, radius, null)
@@ -109,9 +109,8 @@ internal val LocalSurfaceShadows = staticCompositionLocalOf<ShadowPlane?> { null
 
 @Composable internal fun Modifier.silhouetteGlassShadow(shape: GlassSilhouette): Modifier {
     val cache = rememberGlassShadow()
-    val appearance = LocalGlassAppearance.current
     return drawBehind {
-        with(cache) { draw(shape.frame(size).bodies.map { it to 1f }, appearance.shadowStrength, appearance.shadowSpread) }
+        with(cache) { draw(shape.frame(size).bodies.map { it to 1f }, GlassShadowStrength) }
     }
 }
 
@@ -126,16 +125,15 @@ internal val LocalSurfaceShadows = staticCompositionLocalOf<ShadowPlane?> { null
 @Composable internal fun Modifier.quietGlassCaster(anchor: GlassAnchor): Modifier {
     val plane=rememberShadowPlane()
     val density=androidx.compose.ui.platform.LocalDensity.current
-    return this.shadowPlaneHost(plane,0f,0f).glassCaster(plane,anchor,onNode=anchor.glassAnchor(TriggerRole.RetainedSurface(plane)),retained=(anchor.surfaceNode) ?: anchor.returningNode?.takeIf { it.windowRetained() }, inheritsBodyScale=true) { glassCasterBody(it,density,anchor.cornerRadius,null) }
+    return this.shadowPlaneHost(plane,0f).glassCaster(plane,anchor,onNode=anchor.glassAnchor(TriggerRole.RetainedSurface(plane)),retained=(anchor.surfaceNode) ?: anchor.returningNode?.takeIf { it.windowRetained() }, inheritsBodyScale=true) { glassCasterBody(it,density,anchor.cornerRadius,null) }
 }
 
 /** The split pill's existing field fold registers both bodies; its left identity
  * lives outside the joined/separated content branches and alone enters a window. */
 @Composable internal fun Modifier.splitGlassShadow(anchor: GlassAnchor,shape: GlassSilhouette): Modifier {
     val plane=rememberShadowPlane()
-    val appearance=LocalGlassAppearance.current
     val right=remember(anchor) { Any() }
-    return this.shadowPlaneHost(plane,appearance.shadowStrength,appearance.shadowSpread)
+    return this.shadowPlaneHost(plane,GlassShadowStrength)
         .glassCaster(plane,anchor,onNode=anchor.glassAnchor(TriggerRole.RetainedSurface(plane)),retained=(anchor.surfaceNode) ?: anchor.returningNode?.takeIf { it.windowRetained() }) { r -> shape.frame(r.size).bodies.firstOrNull()?.translate(r.topLeft) }
         .glassCaster(plane,right) { r -> shape.frame(r.size).bodies.getOrNull(1)?.translate(r.topLeft) }
 }

@@ -27,12 +27,11 @@ import java.io.File
 
 class FrostedSurfaceTest {
     @get:Rule val compose = createComposeRule()
-    @Test fun neutralFrostFollowsConfiguredContrastInBothInkPolarities() {
+    @Test fun neutralFrostFollowsItsToneInBothInkPolarities() {
         lateinit var source: FrostedBackdrop
         var lightInk by mutableStateOf(true)
-        var appearance by mutableStateOf(io.github.anastaci1a.localica.navigation.GlassAppearance(contrast = 0f))
         fun identity(value: Any?): String = value?.let { System.identityHashCode(it).toString(16) } ?: "null"
-        fun diagnosticState(): String = "tone=${appearance.contrast},${appearance.contrastWeight},$lightInk " +
+        fun diagnosticState(): String = "lightInk=$lightInk " +
             "source=${identity(source)} fallback=${identity(source.fallback)} snapshot=${identity(source.snapshot)} " +
             "request=${source.readbackRequest} published=${source.snapshotReadbackRequest} " +
             "size=${source.size} dark=${source.dark} revision=${source.revision} " +
@@ -44,20 +43,18 @@ class FrostedSurfaceTest {
                 "ns=${android.os.SystemClock.elapsedRealtimeNanos()} phase=$phase $state")
         }
         compose.setContent { LocalicaTheme {
-            CompositionLocalProvider(LocalGlassAppearance provides appearance) {
-                GlassPanelTheme(lightInk) { Box(Modifier.fillMaxSize()) {
-                    source = rememberFrostedBackdrop(Unit, dark = lightInk)
-                    LaunchedEffect(source) {
-                        // Existing observable state only; no frames, capture or publication mutation.
-                        // Plain draw diagnostics are sampled when observable state changes, not
-                        // evidence of which bitmap the native compositor actually consumed.
-                        snapshotFlow { diagnosticState() }.collect { observe("state-change", it) }
-                    }
-                    Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(source)) { drawRect(Color.Gray) }
-                    FrostedSurface(Modifier.align(Alignment.Center).fillMaxWidth().height(200.dp)
-                        .testTag("neutral-frost"), source = source) { }
-                } }
-            }
+            GlassPanelTheme(lightInk) { Box(Modifier.fillMaxSize()) {
+                source = rememberFrostedBackdrop(Unit, dark = lightInk)
+                LaunchedEffect(source) {
+                    // Existing observable state only; no frames, capture or publication mutation.
+                    // Plain draw diagnostics are sampled when observable state changes, not
+                    // evidence of which bitmap the native compositor actually consumed.
+                    snapshotFlow { diagnosticState() }.collect { observe("state-change", it) }
+                }
+                Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(source)) { drawRect(Color.Gray) }
+                FrostedSurface(Modifier.align(Alignment.Center).fillMaxWidth().height(200.dp)
+                    .testTag("neutral-frost"), source = source) { }
+            } }
         } }
         if (Build.VERSION.SDK_INT < 33) compose.waitUntil(10000) {
             observe("initial-readiness")
@@ -76,28 +73,18 @@ class FrostedSurfaceTest {
             assertEquals("No added blue: $color", color.red, color.blue, .015f)
             assertTrue("Keep the backdrop visible: $color", color.red in .2f.. .85f)
         }
+        val tones = mutableListOf<Float>()
         for (dark in listOf(true, false)) {
-            compose.runOnIdle { lightInk = dark; appearance = appearance.copy(contrast = 0f) }
-            compose.waitForIdle()
-            val baseline = center("baseline")
-            assertNeutral(baseline)
-            assertEquals("Zero trim preserves gray apart from the neutral frost finish",
-                Color.Gray.red, baseline.red, .04f)
-            for ((trim, weight) in listOf(.25f to 2f, .5f to 2f, .5f to 1f)) {
-                compose.runOnIdle { appearance = appearance.copy(contrast = trim, contrastWeight = weight) }
-                // The unchanged translucent finish slightly attenuates the curve's delta.
-                // Bound that small effect instead of retaining the obsolete fixed-dark-tint range.
-                val expectedDelta = GlassTone(trim, weight, dark).channel(Color.Gray.red) - Color.Gray.red
-                val expected = baseline.red + expectedDelta
-                compose.waitUntil(10000) { kotlin.math.abs(center("polling").red - expected) < .025f }
-                val actual = center("final")
-                assertNeutral(actual)
-                assertEquals("Configured curve: lightInk=$dark trim=$trim weight=$weight",
-                    expected, actual.red, .025f)
-                assertTrue("Contrast follows foreground polarity: $actual vs $baseline",
-                    if (dark) actual.red < baseline.red - .03f else actual.red > baseline.red + .03f)
-            }
+            compose.runOnIdle { lightInk = dark }
+            // The translucent finish only slightly shifts the curve, which moves gray by .05 or more.
+            val expected = GlassTone(.25f, dark).channel(Color.Gray.red)
+            compose.waitUntil(10000) { kotlin.math.abs(center("polling").red - expected) < .04f }
+            val actual = center("final")
+            assertNeutral(actual)
+            assertEquals("Panel tone: lightInk=$dark", expected, actual.red, .04f)
+            tones += actual.red
         }
+        assertTrue("Contrast follows foreground polarity: $tones", tones[1] - tones[0] > .06f)
     }
     @Test fun listBackdropCannotPaintOverSiblingHeaderControls() {
         compose.setContent { LocalicaTheme { Box(Modifier.fillMaxSize()) {

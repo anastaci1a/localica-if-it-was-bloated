@@ -24,7 +24,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import io.github.anastaci1a.localica.localicaComposeRule as createComposeRule
 import androidx.compose.ui.unit.dp
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.ui.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -57,40 +56,37 @@ class NestedGlassRegistrationTest {
             view = LocalView.current
             scroll = rememberScrollState()
             scope = rememberCoroutineScope()
-            CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance(
-                blur = 0f, whiteTint = 0f, contrast = 0f, shadowStrength = 0f)) {
-                source = rememberFrostedBackdrop(Unit, dark = false)
-                Box(Modifier.size(320.dp, 400.dp).testTag("nested-registration-scene")
-                    .onGloballyPositioned { scene = it }) {
-                    // Both recordings inherit this transform. Only the foreground has
-                    // the additional nonuniform fit; common ancestry must cancel.
-                    Box(Modifier.offset(10.dp, 50.dp).size(300.dp, 300.dp).graphicsLayer {
-                        scaleX = commonX; scaleY = commonY
-                        transformOrigin = TransformOrigin(0f, 0f)
-                    }) {
-                        Canvas(Modifier.fillMaxSize().onGloballyPositioned { backing = it }
-                            .recordFrostedBackdrop(source)) {
-                            val cell = 24.dp.toPx()
-                            for (y in 0..(size.height / cell).toInt()) for (x in 0..(size.width / cell).toInt()) {
-                                drawRect(cellColor(x, y), Offset(x * cell, y * cell), Size(cell, cell))
-                            }
-                        }
-                        Column(Modifier.size(300.dp, 240.dp).clipToBounds()
-                            .onGloballyPositioned { viewport = it }.verticalScroll(scroll)) {
-                            Spacer(Modifier.height(48.dp))
-                            LiquidGlassSurface(Modifier.padding(start = 20.dp).size(260.dp, 140.dp)
-                                .graphicsLayer {
-                                    scaleX = fitX; scaleY = fitY
-                                    transformOrigin = TransformOrigin(0f, 0f)
-                                }.onGloballyPositioned { lens = it },
-                                source = source, refraction = 0f, cornerRadius = 20.dp,
-                                pressFeedback = false, shadow = false)
-                            Spacer(Modifier.height(300.dp))
+            source = rememberFrostedBackdrop(Unit, dark = false)
+            Box(Modifier.size(320.dp, 400.dp).testTag("nested-registration-scene")
+                .onGloballyPositioned { scene = it }) {
+                // Both recordings inherit this transform. Only the foreground has
+                // the additional nonuniform fit; common ancestry must cancel.
+                Box(Modifier.offset(10.dp, 50.dp).size(300.dp, 300.dp).graphicsLayer {
+                    scaleX = commonX; scaleY = commonY
+                    transformOrigin = TransformOrigin(0f, 0f)
+                }) {
+                    Canvas(Modifier.fillMaxSize().onGloballyPositioned { backing = it }
+                        .recordFrostedBackdrop(source)) {
+                        val cell = 24.dp.toPx()
+                        for (y in 0..(size.height / cell).toInt()) for (x in 0..(size.width / cell).toInt()) {
+                            drawRect(cellColor(x, y), Offset(x * cell, y * cell), Size(cell, cell))
                         }
                     }
-                    // Independent native-frame identity; never poll for passing optics.
-                    PresentationMarker { stage }
+                    Column(Modifier.size(300.dp, 240.dp).clipToBounds()
+                        .onGloballyPositioned { viewport = it }.verticalScroll(scroll)) {
+                        Spacer(Modifier.height(48.dp))
+                        LiquidGlassSurface(Modifier.padding(start = 20.dp).size(260.dp, 140.dp)
+                            .graphicsLayer {
+                                scaleX = fitX; scaleY = fitY
+                                transformOrigin = TransformOrigin(0f, 0f)
+                            }.onGloballyPositioned { lens = it },
+                            source = source, refraction = 0f, cornerRadius = 20.dp, material = GlassMaterial.Clear,
+                            pressFeedback = false, shadow = false)
+                        Spacer(Modifier.height(300.dp))
+                    }
                 }
+                // Independent native-frame identity; never poll for passing optics.
+                PresentationMarker { stage }
             }
         } }
         if (Build.VERSION.SDK_INT < 33) compose.waitUntil(10000) { source.snapshot != null }
@@ -205,23 +201,20 @@ class NestedGlassRegistrationTest {
         var fit by mutableFloatStateOf(.5f)
         compose.setContent { LocalicaTheme {
             view = LocalView.current
-            CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance(
-                blur = 0f, whiteTint = 0f, contrast = 0f, shadowStrength = 0f)) {
-                val source = rememberFrostedBackdrop(Unit, dark = false)
-                SideEffect { source.materialOnly = true; source.materialCorner = 0f }
-                Box(Modifier.size(320.dp, 240.dp).testTag("scaled-material-scene")) {
-                    Box(Modifier.align(Alignment.Center).size(200.dp, 160.dp)) {
-                        Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(source)) {
-                            drawRect(Color.Red, size = Size(size.width / 2f, size.height))
-                            drawRect(Color.Blue, Offset(size.width / 2f, 0f), Size(size.width / 2f, size.height))
-                        }
-                        LiquidGlassSurface(Modifier.align(Alignment.Center).requiredSize(280.dp, 100.dp)
-                            .graphicsLayer { scaleX = fit; scaleY = .9f }.testTag("scaled-material-lens"),
-                            source = source, refraction = 0f, cornerRadius = 16.dp,
-                            pressFeedback = false, shadow = false)
+            val source = rememberFrostedBackdrop(Unit, dark = false)
+            SideEffect { source.materialOnly = true; source.materialCorner = 0f }
+            Box(Modifier.size(320.dp, 240.dp).testTag("scaled-material-scene")) {
+                Box(Modifier.align(Alignment.Center).size(200.dp, 160.dp)) {
+                    Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(source)) {
+                        drawRect(Color.Red, size = Size(size.width / 2f, size.height))
+                        drawRect(Color.Blue, Offset(size.width / 2f, 0f), Size(size.width / 2f, size.height))
                     }
-                    PresentationMarker { stage }
+                    LiquidGlassSurface(Modifier.align(Alignment.Center).requiredSize(280.dp, 100.dp)
+                        .graphicsLayer { scaleX = fit; scaleY = .9f }.testTag("scaled-material-lens"),
+                        source = source, refraction = 0f, cornerRadius = 16.dp, material = GlassMaterial.Clear,
+                        pressFeedback = false, shadow = false)
                 }
+                PresentationMarker { stage }
             }
         } }
         for ((index, scale) in listOf(.5f, .65f, .5f).withIndex()) {
@@ -324,9 +317,7 @@ class NestedGlassRegistrationTest {
             }
         }
         compose.setContent { EngineTheme(speed = .75f) { CompositionLocalProvider(
-            LocalReducedMotion provides false, LocalMotionSpeed provides 1f,
-            LocalGlassAppearance provides GlassAppearance(blur = 0f, whiteTint = 0f,
-                contrast = 0f, shadowStrength = 0f)) {
+            LocalReducedMotion provides false, LocalMotionSpeed provides 1f) {
             Box(Modifier.size(320.dp, 400.dp)) {
                 // A real display-list producer, not a bitmap or an alternate readback.
                 // API26 exercises its registration only; no CPU snapshot is requested.
@@ -491,9 +482,7 @@ class NestedGlassRegistrationTest {
             }
         }
         compose.setContent { LocalicaTheme { CompositionLocalProvider(
-            LocalReducedMotion provides false, LocalMotionSpeed provides 1f,
-            LocalGlassAppearance provides GlassAppearance(blur = 0f, whiteTint = 0f,
-                contrast = 0f, shadowStrength = 0f)) {
+            LocalReducedMotion provides false, LocalMotionSpeed provides 1f) {
             Box(Modifier.size(320.dp, 400.dp)) {
                 source = rememberFrostedBackdrop(Unit, enabled = false, dark = false, retainRaster = false)
                 SideEffect { source.materialOnly = true; source.materialCorner = 0f }

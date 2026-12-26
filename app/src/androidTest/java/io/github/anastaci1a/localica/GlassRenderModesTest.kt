@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.navigation.GlassRendererMode
 import io.github.anastaci1a.localica.ui.*
 import org.junit.Assert.*
@@ -29,24 +28,21 @@ class GlassRenderModesTest {
         var compositions = 0
         lateinit var source: FrostedBackdrop
         compose.setContent { CompositionLocalProvider(LocalGlassRendererRuntime provides runtime) { LocalicaTheme {
-            CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance(blur = .3f, whiteTint = .2f,
-                contrast = 0f, shadowStrength = 0f)) {
-                SideEffect { compositions++ }
-                source = rememberFrostedBackdrop(Unit, dark = false)
-                Box(Modifier.size(240.dp, 300.dp)) {
-                    Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(source)) {
-                        repeat(8) { x -> drawRect(if (x % 2 == 0) Color.Red else Color.Blue,
-                            Offset(x * size.width / 8, 0f), Size(size.width / 8, size.height)) }
-                    }
-                    // Both lenses need the same real scene beyond their padded optical bounds.
-                    Column(Modifier.padding(vertical = 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PopupMaterialReference(source, phase)
-                        LiquidGlassSurface(Modifier.fillMaxWidth().height(96.dp).testTag("phase-material"), source,
-                            pressFeedback = false, shadow = false, presentation = {
-                                val p = phase.floatValue
-                                GlassSurfacePresentation((12 + 16 * p).dp, p, p, 1f - p)
-                            })
-                    }
+            SideEffect { compositions++ }
+            source = rememberFrostedBackdrop(Unit, dark = false)
+            Box(Modifier.size(240.dp, 300.dp)) {
+                Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(source)) {
+                    repeat(8) { x -> drawRect(if (x % 2 == 0) Color.Red else Color.Blue,
+                        Offset(x * size.width / 8, 0f), Size(size.width / 8, size.height)) }
+                }
+                // Both lenses need the same real scene beyond their padded optical bounds.
+                Column(Modifier.padding(vertical = 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PopupMaterialReference(source, phase)
+                    LiquidGlassSurface(Modifier.fillMaxWidth().height(96.dp).testTag("phase-material"), source,
+                        pressFeedback = false, shadow = false, material = GlassMaterial.Selector, presentation = {
+                            val p = phase.floatValue
+                            GlassSurfacePresentation((12 + 16 * p).dp, p, p, 1f - p)
+                        })
                 }
             }
         } } }
@@ -81,8 +77,7 @@ class GlassRenderModesTest {
         lateinit var source: FrostedBackdrop
         val owners = mutableSetOf<Int>()
         compose.setContent { CompositionLocalProvider(LocalGlassRendererRuntime provides runtime) { LocalicaTheme {
-            CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance(blur = 0f, whiteTint = 0f,
-                contrast = 0f, shadowStrength = 0f), LocalGlassSurfaceDrawObserver provides { glassDrawProbe?.invoke(it); (it as? GlassSurfaceDrawObservation)?.let { o -> owners += o.surfaceIdentity } }) {
+            CompositionLocalProvider(LocalGlassSurfaceDrawObserver provides { glassDrawProbe?.invoke(it); (it as? GlassSurfaceDrawObservation)?.let { o -> owners += o.surfaceIdentity } }) {
                 view = androidx.compose.ui.platform.LocalView.current
                 source = rememberFrostedBackdrop(Unit, dark = false)
                 Box(Modifier.size(180.dp).testTag("switch-frame")) {
@@ -90,7 +85,7 @@ class GlassRenderModesTest {
                         drawRect(Color(0xFFFF8080))
                         drawRect(Color(0xFF8080FF), Offset(size.width / 2, 0f), Size(size.width / 2, size.height))
                     }
-                    LiquidGlassSurface(Modifier.fillMaxSize(), source, cornerRadius = 12.dp,
+                    LiquidGlassSurface(Modifier.fillMaxSize(), source, cornerRadius = 12.dp, material = GlassMaterial.Clear,
                         pressFeedback = false, shadow = false)
                     PresentationMarker { stage }
                 }
@@ -121,5 +116,5 @@ class GlassRenderModesTest {
     val p = phase.value
     LiquidGlassSurface(Modifier.fillMaxWidth().height(96.dp).testTag("static-material"), source,
         cornerRadius = (12 + 16 * p).dp, frostProgress = p, panelProgress = p, refraction = 1f - p,
-        pressFeedback = false, shadow = false)
+        pressFeedback = false, shadow = false, material = GlassMaterial.Selector)
 }

@@ -518,9 +518,8 @@ internal fun GlassMorphPopup(visible: Boolean, anchor: GlassAnchor, onDismiss: (
     val receiverField = remember { GlassShadowReceiverField() }
     val shadowReceiver = remember { arrayOfNulls<GlassShadowReceiver>(1) }
     val shadowExclusion = remember { arrayOfNulls<GlassShadowExclusion>(1) }
-    val shadowSpread = LocalGlassAppearance.current.shadowSpread
     val wellCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val wellStrength = LocalGlassAppearance.current.shadowStrength
+    val wellStrength = GlassShadowStrength
     val flightShadow = remember { GlassShadowGeometry() }
     val speed = LocalMotionSpeed.current
     val progress = popupFlight.progress
@@ -757,7 +756,7 @@ internal fun GlassMorphPopup(visible: Boolean, anchor: GlassAnchor, onDismiss: (
         val window = (view.parent as? DialogWindowProvider)?.window
         val windowPlane = rememberShadowPlane()
         val windowNode = anchor.surfaceNode ?: leasedNode ?: rememberWindowCaster(windowPlane,anchor)
-        val nativeField=rememberNativeSurfaceField(windowPlane,windowNode,shadowSpread)
+        val nativeField=rememberNativeSurfaceField(windowPlane,windowNode)
         SideEffect { nativePlane=windowPlane; nativeNode=windowNode }
         val workObserver = LocalGlassMorphWorkObserver.current
         if (workObserver != null) SideEffect { workObserver("dialog", window, null) }
@@ -914,7 +913,7 @@ internal fun GlassMorphPopup(visible: Boolean, anchor: GlassAnchor, onDismiss: (
                 SideEffect { if (hasViewport) anchor.contact.vertical = kotlin.math.abs(foregroundTargetHeight - startHeight()) > kotlin.math.abs(targetWidth - startWidth()) }
                 // Parent pixels invalidate the recording; they must not cancel its in-flight
                 // thumbnail readback. Restart only when the sampling owner changes.
-                val material = rememberFrostedBackdrop(listOf(samplingSource, visible, LocalGlassAppearance.current), dark = windowDark, lightMix = panelMix)
+                val material = rememberFrostedBackdrop(listOf(samplingSource, visible), dark = windowDark, lightMix = panelMix)
                 SideEffect { material.parent = samplingSource; material.materialOnly = true }
                 // This recording is sampled only by a later nested modal. Its
                 // material already has a shared raster; don't allocate and redraw
@@ -1009,7 +1008,7 @@ internal fun GlassMorphPopup(visible: Boolean, anchor: GlassAnchor, onDismiss: (
                         shadowExclusion[0] = null
                         if (!page && !detached && popupFlight.modalPresent && admittedDraw && coordinates?.isAttached == true) {
                             val surfaceOrigin = coordinates.backdropPosition(view)
-                            val extent = (4f + shadowSpread * 28f + 2f).dp.toPx()
+                            val extent = GlassShadowExtent.toPx()
                             val sx = shape.scaleX(vertical)
                             val sy = shape.scaleY(vertical)
                             val drawn = outline?.bounds?.translate(surfaceOrigin)?.inflate(extent) ?: Rect(surfaceOrigin + Offset((pose?.horizontalShift ?: 0f) + size.width * (1f - sx) / 2f,
@@ -1026,7 +1025,7 @@ internal fun GlassMorphPopup(visible: Boolean, anchor: GlassAnchor, onDismiss: (
                             shadowReceiver[0],shadowExclusion[0]) {
                             // The native field is the whole menu; a flight casts the shadow of its outline instead.
                             if (outline != null && wellStrength > 0f && windowNode.ownsWindow(windowPlane)) glassShadows(outline.bodies.map { it to 1f },
-                                strength, shadowSpread, flightShadow, receiver = shadowReceiver[0], exclusion = shadowExclusion[0])
+                                strength, flightShadow, receiver = shadowReceiver[0], exclusion = shadowExclusion[0])
                             // The restored trigger draws into the sampled recording; once it has presented,
                             // this body must not lens it. Waiting for the receipt keeps the pill covered (#847).
                             if (continuousOrigin == null && !visible && !popupFlight.expanded &&

@@ -30,7 +30,7 @@ class GlassRimCacheTest {
         }
         val pathBounds = irregular.getBounds()
         for (bounds in listOf(Rect(5f, 7f, 88f, 70f), Rect(9f, 4f, 74f, 64f), Rect(5f, 7f, 88f, 70f))) {
-            for (radius in listOf(0f, 11f, 30f)) for (tone in listOf(GlassTone(), GlassTone(.6f, 1.4f, true))) {
+            for (radius in listOf(0f, 11f, 30f)) for (tone in listOf(GlassTone(), GlassTone(.6f, true))) {
                 for (density in listOf(1f, 2.5f)) for (opacity in listOf(0f, .35f, 1f)) {
                     for (path in listOf(null, irregular)) {
                         val expected = render(bounds, radius, path, tone, opacity, density, null, true)

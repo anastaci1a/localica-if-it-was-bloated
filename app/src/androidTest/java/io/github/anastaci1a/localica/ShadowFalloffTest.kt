@@ -41,12 +41,12 @@ class ShadowFalloffTest {
                 .testTag("shadow-falloff").drawBehind {
                     val bodies = listOf(RoundRect(30.dp.toPx(),70.dp.toPx(),130.dp.toPx(),130.dp.toPx(),
                         CornerRadius(30.dp.toPx())) to 1f)
-                    if (cached) with(retained) { draw(bodies, 1f, 1f) }
-                    else glassShadows(bodies, 1f, 1f, geometry)
+                    if (cached) with(retained) { draw(bodies, 1f) }
+                    else glassShadows(bodies, 1f, geometry)
                 })
             }
         }
-        val reach = 32*d
+        val reach = (4f + .6f*28f)*d
         for (mode in listOf(false, true)) {
             compose.runOnIdle { cached = mode }
             if (mode) compose.waitUntil(5000) { retained.rasterizations > 0 }

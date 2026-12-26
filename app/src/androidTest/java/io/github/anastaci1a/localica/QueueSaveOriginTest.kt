@@ -19,7 +19,6 @@ import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.anastaci1a.localica.library.SongRow
 import io.github.anastaci1a.localica.library.Track
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.navigation.InterfaceSettings
 import io.github.anastaci1a.localica.navigation.MediaKind
 import io.github.anastaci1a.localica.navigation.MediaRef
@@ -34,7 +33,7 @@ import org.junit.Test
 
 /** Real QueueSurface/QueueScreen route and native contacts. Bounds, host identity, focus and
  * draw acknowledgements are ownership witnesses, NOT presented-pixel/material continuity proof.
- * The non-reduced, damping-2 fixture exposes an unsettled return without changing production. */
+ * The non-reduced fixture exposes an unsettled return without changing production. */
 class QueueSaveOriginTest {
     @get:Rule val compose = createComposeRule()
 
@@ -191,7 +190,7 @@ class QueueSaveOriginTest {
                 drawer.maximumEntries = maxOf(drawer.maximumEntries, entries)
             }
             CompositionLocalProvider(LocalFrostedBackdrop provides backing, LocalReducedMotion provides false,
-                LocalGlassAppearance provides GlassAppearance(shapeDamping = 2f), LocalSessionSelection provides drawer.selection,
+                LocalSessionSelection provides drawer.selection,
                 LocalPlaylistSelectionDrawObserver provides if (controller == null) null else
                     ({ value: PlaylistSelectionDrawSource -> drawer.playlistSource = value })) {
                 BoxWithConstraints(Modifier.fillMaxSize()) {

@@ -2,7 +2,7 @@
 hull_files:
   - app/src/main/java/io/github/anastaci1a/localica/ui/GlassMorph.kt
   - app/src/main/java/io/github/anastaci1a/localica/ui/GlassRendererRuntime.kt
-hull_hash: 52403d6c84ae9aaceef336091d0204648ff0c792f331cc749eb6a55e1a9353d4
+hull_hash: 0f224a0b707d7034715150aa015b34b976586672b17b38bb03d0533342d272b3
 ---
 # Glass
 
@@ -49,7 +49,9 @@ Spreading thins the material. Morphing changes resting volume between shapes; it
 
 ## The lens model
 
-One outline serves clipping, refraction, illumination and shadow. Foreground polarity is explicit, requiring no ink readback. Resting depth defaults to 1.35; menu controls/mini-player use 1.3×, tab shelf 0.72×. Trigger depth carries into its popup. Optics remain frozen outside milestone M6; exact changes require pixel equality.
+One outline serves clipping, refraction, illumination and shadow. Foreground polarity is explicit, requiring no ink readback.
+
+Every surface has one of three fixed materials: Regular, Selector for the tab selector or Clear for inline choices. Resting depth is 1.35; menu controls/mini-player use 1.3×, tab shelf 0.72×. Trigger depth carries into its popup. Optics remain frozen outside milestone M6; exact changes require pixel equality.
 
 ## What glass samples
 

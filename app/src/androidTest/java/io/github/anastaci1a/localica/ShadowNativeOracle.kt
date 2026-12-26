@@ -27,10 +27,10 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.navigation.GlassRendererMode
 import io.github.anastaci1a.localica.ui.*
 import io.github.anastaci1a.localica.ui.engine.*
@@ -45,7 +45,7 @@ internal fun shadowScreenBodies(bodies: List<Pair<RoundRect, Float>>, offset: an
 /** Proven independent native field and destination coverage; no captured pixels or production field calls. */
 @androidx.annotation.RequiresApi(29)
 private fun nativeShadowUnionReference(rule: ComposeContentTestRule, width: Int, height: Int,
-    state: ShadowDrawState): ImageBitmap {
+    state: ShadowDrawState, density: Density): ImageBitmap {
     check(state.receiver == null && state.exclusion == null) {
         "Incomplete: native reference requires an independent receiver/exclusion model"
     }
@@ -57,35 +57,34 @@ private fun nativeShadowUnionReference(rule: ComposeContentTestRule, width: Int,
         pixels[index] = ((255 - interior) shl 24) or 0x00ffffff
     }
     val outside = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
-    return nativeShadowFieldReference(width, height, state.bodies, rule.density.density,
+    return nativeShadowFieldReference(width, height, state.bodies, density.density,
         state.strength, state.spread, state.background.toArgb(), outside, state.scaleX, state.scaleY)
 }
 
 /** Immutable receipt inputs only: normalized field, destination filtering, independently proven cutout. */
 internal fun shadowUnionReference(rule: ComposeContentTestRule, width: Int, height: Int,
-    state: ShadowDrawState): ImageBitmap {
+    state: ShadowDrawState, density: Density = rule.density): ImageBitmap {
     check(state.scaleX.isFinite() && state.scaleX > 0f && state.scaleY.isFinite() && state.scaleY > 0f && state.bodies.isNotEmpty())
     check(state.scaleX == 1f && state.scaleY == 1f || state.receiver == null && state.exclusion == null) {
         "Incomplete: projected reference requires an independent receiver/exclusion model"
     }
-    if (Build.VERSION.SDK_INT >= 29) return nativeShadowUnionReference(rule, width, height, state)
+    if (Build.VERSION.SDK_INT >= 29) return nativeShadowUnionReference(rule, width, height, state, density)
     val origin = Offset(state.bodies.minOf { it.first.left }, state.bodies.minOf { it.first.top })
     val local = shadowScreenBodies(state.bodies, -origin).map { (r, alpha) ->
         fun corner(c: CornerRadius) = CornerRadius(c.x / state.scaleX, c.y / state.scaleY)
         RoundRect(r.left / state.scaleX, r.top / state.scaleY, r.right / state.scaleX, r.bottom / state.scaleY,
             corner(r.topLeftCornerRadius), corner(r.topRightCornerRadius), corner(r.bottomRightCornerRadius), corner(r.bottomLeftCornerRadius)) to alpha
     }
-    val density = rule.density.density
-    val padding = (4f + state.spread * 28f) * density + 2f * density + 2f
+    val padding = (4f + state.spread * 28f) * density.density + 2f * density.density + 2f
     val inset = Offset(kotlin.math.floor(-padding), kotlin.math.floor(-padding))
     val field = ImageBitmap(kotlin.math.ceil(local.maxOf { it.first.right } + padding - inset.x).toInt(),
         kotlin.math.ceil(local.maxOf { it.first.bottom } + padding - inset.y).toInt())
     val receiver = state.receiver?.let {
         it.copy(bounds = it.bounds.translate(-origin), sampleBounds = it.sampleBounds.translate(-origin))
     }
-    CanvasDrawScope().draw(rule.density, LayoutDirection.Ltr, Canvas(field), Size(field.width.toFloat(), field.height.toFloat())) {
+    CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(field), Size(field.width.toFloat(), field.height.toFloat())) {
         translate(-inset.x, -inset.y) {
-            glassShadows(local, state.strength, state.spread, GlassShadowGeometry(), excludeInterior = false,
+            glassShadows(local, state.strength, GlassShadowGeometry(), excludeInterior = false,
                 receiver = receiver, exclusion = state.exclusion?.renderer(), exclusionTranslation = -origin, rasterizing = true)
         }
     }
@@ -135,21 +134,23 @@ internal fun shadowUnionReference(rule: ComposeContentTestRule, width: Int, heig
     return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
 }
 
-/** Current canonical bodies are supplied in screen space, after their actual plane/layout mapping. */
+/** Current canonical bodies are supplied in screen space, after their actual plane/layout mapping.
+ * [density] is the one the shadow was drawn at. */
 internal fun verifyShadowUnion(rule: ComposeContentTestRule, actual: PresentedCapture,
     bodies: List<Pair<RoundRect, Float>>, background: Color, regions: List<Rect>, label: String,
-    strength: Float = 1f, spread: Float = 1f) {
+    strength: Float = 1f, spread: Float = .6f, density: Density = rule.density) {
     val receipt = actual.nativeWindows.first().state
     check(receipt.bodies == bodies && receipt.background == background && receipt.scaleX == 1f && receipt.scaleY == 1f &&
         receipt.strength == strength && receipt.spread == spread) {
         "Incomplete: reference differs from the decoded native draw geometry"
     }
-    val expected = shadowUnionReference(rule, actual.image.width, actual.image.height, receipt)
+    val expected = shadowUnionReference(rule, actual.image.width, actual.image.height, receipt, density)
     val blank = ImageBitmap(actual.image.width, actual.image.height)
     val extent = Size(expected.width.toFloat(), expected.height.toFloat())
     CanvasDrawScope().draw(rule.density, LayoutDirection.Ltr, Canvas(blank), extent) { drawRect(background) }
     val reference = actual.copy(image = expected, offscreen = true)
-    val probe = ShadowFieldProbe(regions, 1f / 255f)
+    // One alpha level is at most one level on screen, so rounding can erase a one-level shadow but never a two-level one.
+    val probe = ShadowFieldProbe(regions, 1.5f / 255f)
     var result: ShadowComparison? = null
     try {
         result = probe.compare(actual, reference, actual.copy(image = blank, offscreen = true))
@@ -159,6 +160,12 @@ internal fun verifyShadowUnion(rule: ComposeContentTestRule, actual: PresentedCa
         throw failure
     }
     shadowOracleEvidence(label, actual, reference, result)
+}
+
+/** [GlassShadowScope] at a strength that one 8-bit step cannot hide. */
+@Composable internal fun StrongShadowScope(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    val plane = rememberShadowPlane()
+    CompositionLocalProvider(LocalSurfaceShadows provides plane) { ShadowPlaneHost(plane, 1f, modifier, content) }
 }
 
 /** Existing controls and their existing root fixture; no alternate shadow presenter or motion owner. */
@@ -173,16 +180,14 @@ internal fun verifyNativeShadowCallers(rule: ComposeContentTestRule, mode: Glass
     rule.setContent { CompositionLocalProvider(LocalGlassRendererRuntime provides runtime) { LocalicaTheme {
         val currentClock = LocalUiClock.current
         SideEffect { clock = currentClock }
-        CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance(shadowStrength = 1f, shadowSpread = 1f)) {
-            Box(Modifier.size(240.dp).background(Color.White).testTag("oracle-scene"), contentAlignment = Alignment.Center) {
-                key(kind) {
-                    anchor = rememberGlassAnchor()
-                    Box(Modifier.width(160.dp).testTag("oracle-control"), propagateMinConstraints = true) {
-                        when (kind) {
-                            "button" -> GlassActionButton(AppIcon.ActionEllipsis, "Actions", Modifier.glassAnchor(anchor), enabled = available) {}
-                            "settings" -> SettingsLink("Settings", enabled = available, anchor = anchor) {}
-                            "bubble" -> GlassDragBubble(Modifier.fillMaxWidth().height(48.dp), landing = { if (available) 0f else .62f }) {}
-                        }
+        Box(Modifier.size(240.dp).background(Color.White).testTag("oracle-scene"), contentAlignment = Alignment.Center) {
+            key(kind) {
+                anchor = rememberGlassAnchor()
+                Box(Modifier.width(160.dp).testTag("oracle-control"), propagateMinConstraints = true) {
+                    when (kind) {
+                        "button" -> GlassActionButton(AppIcon.ActionEllipsis, "Actions", Modifier.glassAnchor(anchor), enabled = available) {}
+                        "settings" -> SettingsLink("Settings", enabled = available, anchor = anchor) {}
+                        "bubble" -> GlassDragBubble(Modifier.fillMaxWidth().height(48.dp), landing = { if (available) 0f else .62f }) {}
                     }
                 }
             }
@@ -202,7 +207,7 @@ internal fun verifyNativeShadowCallers(rule: ComposeContentTestRule, mode: Glass
                 rule.waitForIdle()
                 val opacity = if (enabled) 1f else if (caller == "settings") .45f else .38f
                 val actual = capture.capture { scene -> ShadowDrawState(clock.stampNow.sequence, 0,
-                    shadowScreenBodies(listOf(RoundRect(body, CornerRadius(radius)) to opacity), scene.topLeft)) }
+                    shadowScreenBodies(listOf(RoundRect(body, CornerRadius(radius)) to opacity), scene.topLeft), strength = .12f) }
                 assertShadowField(rule, actual, "$mode-$caller-$sample-$enabled", projectedReference)
             }
             if (caller == "button") {
@@ -222,7 +227,8 @@ internal fun verifyNativeShadowCallers(rule: ComposeContentTestRule, mode: Glass
                                 val strain = anchor.contact.body.value
                                 ShadowDrawState(clock.stampNow.sequence, checkNotNull(anchor.shadowPlane).host.routeEpoch,
                                     shadowScreenBodies(listOf(RoundRect(body, CornerRadius(radius)) to 1f), scene.topLeft),
-                                    scaleX = strain.scaleX(anchor.contact.vertical), scaleY = strain.scaleY(anchor.contact.vertical))
+                                    scaleX = strain.scaleX(anchor.contact.vertical), scaleY = strain.scaleY(anchor.contact.vertical),
+                                    strength = .12f)
                             }
                             if (actual.nativeWindows.single().state.let { it.scaleX != 1f || it.scaleY != 1f }) projectedSamples++
                             assertShadowField(rule, actual, "$mode-press-$pressed-$frame", projectedReference)
@@ -260,7 +266,7 @@ private fun assertShadowField(rule: ComposeContentTestRule, actual: PresentedCap
         drawRect(Color.White)
         drawContext.canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint().apply { alpha = opacity })
         scale(sx, sy, screenBody.center) {
-            glassShadows(listOf(caster to 1f), 1f, 1f, GlassShadowGeometry(), rasterizing = true)
+            glassShadows(listOf(caster to 1f), receipt.strength, GlassShadowGeometry(), rasterizing = true)
         }
         drawContext.canvas.restore()
     }

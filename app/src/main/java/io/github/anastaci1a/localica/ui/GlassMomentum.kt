@@ -132,7 +132,7 @@ internal class GlassMomentum(var bodyOverride: FlexSpec? = null) {
             mix(pressure.value, other.pressure.value * otherAxis), mix(depth.value, other.depth.value))
     }
 
-    fun advance(velocity: Float, seconds: Double, pressure: Float = 0f, contact: Float = 0f, impulseScale: Float = 1f, damping: Float = GlassSpringParameters.DEFAULT_DAMPING) {
+    fun advance(velocity: Float, seconds: Double, pressure: Float = 0f, contact: Float = 0f, impulseScale: Float = 1f) {
         if (!seconds.isFinite() || seconds < 0.0) return
         if (seconds > 0.0) {
             motion.advance(seconds, stiffness, resistance.toDouble())
@@ -155,9 +155,8 @@ internal class GlassMomentum(var bodyOverride: FlexSpec? = null) {
         this.pressure.target = if (pressure.isFinite()) pressure.coerceIn(-.22f, .12f) else 0f
         val held = contact.isFinite() && contact > 0f || abs(this.pressure.target) > .0001f
         depth.target = -.24f * (if (contact.isFinite()) contact.coerceIn(0f, 1f) else 0f) - abs(this.pressure.target) * .3f
-        val drag = if (damping.isFinite()) damping.coerceIn(GlassSpringParameters.MIN_DAMPING, GlassSpringParameters.MAX_DAMPING) else GlassSpringParameters.DEFAULT_DAMPING
         val selected = bodyOverride ?: spec
         stiffness = (2 * PI / if (held) selected.trackingResponse else selected.response).pow(2)
-        resistance = (2 * sqrt(stiffness) * (if (held) selected.trackingDamping else selected.damping) * drag / GlassSpringParameters.DEFAULT_DAMPING).toFloat()
+        resistance = (2 * sqrt(stiffness) * (if (held) selected.trackingDamping else selected.damping)).toFloat()
     }
 }

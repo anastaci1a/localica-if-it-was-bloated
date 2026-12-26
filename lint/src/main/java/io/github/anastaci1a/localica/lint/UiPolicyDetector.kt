@@ -584,8 +584,6 @@ internal class UiPolicyDetector : Detector(), SourceCodeScanner {
         private fun specDependency(node: UElement, target: String): Boolean {
             if (target.startsWith("$UI.spec.") || target == "$UI.spec") return true
             val method = parents(node).filterIsInstance<UMethod>().firstOrNull()?.name
-            val glass = "io.github.anastaci1a.localica.navigation.GlassAppearance"
-            if (target == glass || target.startsWith("$glass.")) return method == "uiSpec"
             val provider = node is UVariable && node.name == "LocalUiSpec" || parents(node).filterIsInstance<UVariable>().any { it.name == "LocalUiSpec" } || method == "getLocalUiSpec"
             val providerImport = node is UImportStatement && context.uastFile?.classes.orEmpty().any { clazz ->
                 clazz.fields.any { it.name == "LocalUiSpec" }

@@ -11,7 +11,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.navigation.GlassRendererMode
 import io.github.anastaci1a.localica.ui.*
 import org.json.JSONArray
@@ -30,23 +29,21 @@ class GlassModeFrameTimingTest {
         val runtime = GlassRendererRuntime(GlassRendererMode.Normal)
         var frame by mutableIntStateOf(0)
         compose.setContent { CompositionLocalProvider(LocalGlassRendererRuntime provides runtime) { LocalicaTheme {
-            CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance()) {
-                val source = rememberFrostedBackdrop(Unit, dark = false)
-                Box(Modifier.fillMaxSize()) {
-                    Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(source)) {
-                        drawRect(Color(0xFF718FA5))
-                        repeat(40) { i ->
-                            val y = ((i * 36f + frame * 9f) % size.height)
-                            drawRect(if (i % 2 == 0) Color(0xFFFFCC55) else Color(0xFF7030D0),
-                                Offset(0f, y), Size(size.width, 18f))
-                        }
+            val source = rememberFrostedBackdrop(Unit, dark = false)
+            Box(Modifier.fillMaxSize()) {
+                Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(source)) {
+                    drawRect(Color(0xFF718FA5))
+                    repeat(40) { i ->
+                        val y = ((i * 36f + frame * 9f) % size.height)
+                        drawRect(if (i % 2 == 0) Color(0xFFFFCC55) else Color(0xFF7030D0),
+                            Offset(0f, y), Size(size.width, 18f))
                     }
-                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
-                        repeat(8) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                repeat(3) { LiquidGlassSurface(Modifier.size(64.dp, 48.dp), source,
-                                    cornerRadius = 24.dp, pressFeedback = false, shadow = false) }
-                            }
+                }
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
+                    repeat(8) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            repeat(3) { LiquidGlassSurface(Modifier.size(64.dp, 48.dp), source,
+                                cornerRadius = 24.dp, pressFeedback = false, shadow = false) }
                         }
                     }
                 }

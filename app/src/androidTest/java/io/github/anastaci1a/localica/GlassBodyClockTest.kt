@@ -3,7 +3,6 @@ package io.github.anastaci1a.localica
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.ui.*
 import io.github.anastaci1a.localica.ui.spec.FlexSpec
 import kotlinx.coroutines.*
@@ -24,7 +23,6 @@ class GlassBodyClockTest {
         var contact by mutableFloatStateOf(0f)
         var point by mutableStateOf<Offset?>(null)
         var speed by mutableFloatStateOf(1f)
-        var damping by mutableFloatStateOf(8f)
         var active by mutableStateOf(true)
         var reduced by mutableStateOf(false)
         var lit by mutableStateOf(true)
@@ -37,8 +35,7 @@ class GlassBodyClockTest {
         val composition = Composition(EmptyApplier(), recomposer)
         val runner = launch(clock) { recomposer.runRecomposeAndApplyChanges() }
         composition.setContent {
-            CompositionLocalProvider(LocalMotionSpeed provides input.speed, LocalReducedMotion provides input.reduced,
-                LocalGlassAppearance provides GlassAppearance(shapeDamping = input.damping)) {
+            CompositionLocalProvider(LocalMotionSpeed provides input.speed, LocalReducedMotion provides input.reduced) {
                 rememberGlassBody({ input.position }, contact = { input.contact }, state = input.body,
                     active = { input.active }, point = if (input.lit) ({ input.point ?: Offset.Zero }) else null)
             }

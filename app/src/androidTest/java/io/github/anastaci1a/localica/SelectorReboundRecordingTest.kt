@@ -16,7 +16,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import io.github.anastaci1a.localica.localicaComposeRule as createComposeRule
 import androidx.compose.ui.unit.dp
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.navigation.MainTab
 import io.github.anastaci1a.localica.ui.*
 import org.junit.Assert.*
@@ -32,28 +31,25 @@ class SelectorReboundRecordingTest {
     private var source: FrostedBackdrop? = null
     private var stage by mutableIntStateOf(0)
 
-    @Test fun adjustableGlassKeepsItsLandmarkDuringCoupledRebound() {
+    @Test fun navbarGlassKeepsItsLandmarkDuringCoupledRebound() {
         compose.setContent { LocalicaTheme {
             view = LocalView.current
             val backing = rememberFrostedBackdrop(Unit)
             source = backing
-            CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance(tabBlur = 0f, tabWhiteTint = 0f,
-                blur = 0f, whiteTint = 0f, contrast = 0f, shadowStrength = 0f, shapeDamping = 8f)) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(240.dp, 112.dp).testTag("rebound-scene")) {
-                        Canvas(Modifier.matchParentSize().recordFrostedBackdrop(backing)) {
-                            drawRect(Color.Blue)
-                            // An origin error from the new cross padding moves this narrow
-                            // source landmark away from the lens's zero-Y-deflection center.
-                            drawRect(Color.Red, Offset(0f, 54.dp.toPx()), Size(size.width, 4.dp.toPx()))
-                        }
-                        Canvas(Modifier.matchParentSize()) { drawRect(Color.Black) }
-                        Box(Modifier.offset(24.dp, 24.dp).size(192.dp, 64.dp)) {
-                            val tabs = listOf(MainTab.Home, MainTab.Library, MainTab.Songs)
-                            SlidingTabs(tabs, MainTab.Home, { 0f }, backing) { }
-                        }
-                        PresentationMarker { stage }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(240.dp, 112.dp).testTag("rebound-scene")) {
+                    Canvas(Modifier.matchParentSize().recordFrostedBackdrop(backing)) {
+                        drawRect(Color.Blue)
+                        // An error in the lens's sampling origin moves this narrow
+                        // source landmark away from the lens's zero-Y-deflection center.
+                        drawRect(Color.Red, Offset(0f, 51.dp.toPx()), Size(size.width, 10.dp.toPx()))
                     }
+                    Canvas(Modifier.matchParentSize()) { drawRect(Color.Black) }
+                    Box(Modifier.offset(24.dp, 24.dp).size(192.dp, 64.dp)) {
+                        val tabs = listOf(MainTab.Home, MainTab.Library, MainTab.Songs)
+                        SlidingTabs(tabs, MainTab.Home, { 0f }, backing) { }
+                    }
+                    PresentationMarker { stage }
                 }
             }
         } }
@@ -109,10 +105,14 @@ class SelectorReboundRecordingTest {
             val colors = (y - 1..y + 1).map { pixels[x, it] }
             if (Build.VERSION.SDK_INT >= 33) {
                 assertTrue("Padded navbar sampling lost its center landmark at $lens fraction=$fraction: $colors",
-                    colors.any { it.red > .6f && it.blue < .4f })
+                    colors.any { it.red > it.blue + .1f })
+                val step = (5 * view.resources.displayMetrics.density).roundToInt()
+                fun contrast(row: Int) = pixels[x, row].red - pixels[x, row].blue
+                assertTrue("Navbar sampling is off its center at $lens fraction=$fraction",
+                    abs(contrast(y - step) - contrast(y + step)) < .2f)
             } else {
                 assertTrue("The solid average remains dominated by the blue backing: $colors",
-                    colors.all { it.red < .3f && it.blue > .6f && it.green < .1f })
+                    colors.all { it.blue > .6f && it.red < it.blue - .3f && it.green < it.blue - .3f })
                 assertTrue("None has no spatial landmark inside its flat fill: $colors",
                     colors.maxOf { it.red } - colors.minOf { it.red } < .02f)
             }

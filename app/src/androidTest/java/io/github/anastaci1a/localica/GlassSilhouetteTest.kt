@@ -84,7 +84,7 @@ class GlassSilhouetteTest {
     @Test fun renderedEndpointsAndTheirApproachDoNotReplaceTheOpticalSurface() {
         var phase by mutableIntStateOf(0)
         lateinit var backing: FrostedBackdrop
-        compose.setContent { EngineTheme(clear = true) {
+        compose.setContent { EngineTheme {
             backing = rememberFrostedBackdrop(Unit)
             val progress = when (phase) { 2 -> .0001f; 3 -> .4999f; 4, 5 -> .5f; else -> 0f }
             val pill = rememberSplitPill { progress }
@@ -101,8 +101,8 @@ class GlassSilhouetteTest {
                 }
                 Box(Modifier.align(Alignment.Center).size(120.dp, 60.dp).then(pill.follow).testTag("optical-case")) {
                     if (phase == 5) Row {
-                        repeat(2) { LiquidGlassSurface(Modifier.size(60.dp), backing, shadow = false, pressFeedback = false) }
-                    } else LiquidGlassSurface(Modifier.fillMaxSize(), backing, shadow = false, pressFeedback = false,
+                        repeat(2) { LiquidGlassSurface(Modifier.size(60.dp), backing, shadow = false, pressFeedback = false, material = GlassMaterial.Clear) }
+                    } else LiquidGlassSurface(Modifier.fillMaxSize(), backing, shadow = false, pressFeedback = false, material = GlassMaterial.Clear,
                         silhouette = if (phase == 0) null else pill.silhouette)
                 }
             }
@@ -153,7 +153,7 @@ class GlassSilhouetteTest {
         // D17: pixel parity at p ∈ {0, .1, .25, .4, .5, .75, 1} on the real surface, with the
         // handoff test's own mean channel tolerance (.002); the worst pixel is logged.
         var progress by mutableFloatStateOf(0f)
-        compose.setContent { EngineTheme(clear = true) {
+        compose.setContent { EngineTheme {
             val legacy = remember { GlassSilhouette { legacyGeometry(it, progress) } }
             val pill = rememberSplitPill { progress }
             Column {

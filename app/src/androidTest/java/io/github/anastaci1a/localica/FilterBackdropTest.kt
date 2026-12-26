@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
@@ -39,12 +40,10 @@ class FilterBackdropTest {
         val art = BrowseArtworkScope().apply {
             tracks.forEach { hold(it.id, listOf(it.uri), ArtworkCache.CachedArtwork(bitmap, 2048)) }
         }
-        var depth by mutableFloatStateOf(.7f)
+        var glass by mutableStateOf(true)
         try {
             compose.setContent { EngineTheme(reduced = true) {
-                CompositionLocalProvider(LocalBrowseArtwork provides art,
-                    LocalGlassAppearance provides GlassAppearance(depth = depth, blur = 0f, whiteTint = 0f,
-                        contrast = 0f, shadowStrength = 0f)) {
+                CompositionLocalProvider(LocalBrowseArtwork provides art, LocalGlassVisible provides glass) {
                     Box(Modifier.size(320.dp, 500.dp)) {
                         BrowserScreen(LibraryUiState(LibrarySnapshot(folders = listOf(FolderSelection("root", "Music")), tracks = tracks), loading = false),
                             PlaylistState(), route, {}, {}, {}, { _, _, _ -> }, null, null, true, false, reducedMotion = true)
@@ -56,21 +55,19 @@ class FilterBackdropTest {
             // End Search autofocus and let the older Android snapshot refresh settle.
             if (search) pressSystemBack()
             compose.mainClock.advanceTimeBy(1200)
-            // Exercise a ready lens independently of the separate first-recording race.
-            compose.runOnIdle { depth = .6f }
             val filter = compose.onNodeWithTag("filter-Songs")
+            fun PixelMap.fade() = (height * 2 / 3 until height * 4 / 5).flatMap { y -> (width / 4 until width * 3 / 4).map { x -> this[x, y].green } }.average()
+            // Exercise a ready lens independently of the separate first-recording race.
+            compose.waitUntil(5000) { filter.captureToImage().toPixelMap().fade() > .3 }
             val capture = filter.captureToImage()
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             java.io.File(context.cacheDir, "filter-${if (search) "search" else "library"}.png").outputStream().use {
                 capture.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
             }
             val before = capture.toPixelMap()
-            var green = 0f; var samples = 0
-            for (y in before.height * 2 / 3 until before.height * 4 / 5) for (x in before.width / 4 until before.width * 3 / 4) {
-                green += before[x, y].green; samples++
-            }
-            assertTrue("The lens must include the white fade, not reveal raw red/blue art: ${green / samples}", green / samples > .3f)
-            compose.runOnIdle { depth = 2f }
+            assertTrue("The lens must include the white fade, not reveal raw red/blue art: ${before.fade()}", before.fade() > .3)
+            if (android.os.Build.VERSION.SDK_INT < 33) return
+            compose.runOnIdle { glass = false }
             val after = filter.captureToImage().toPixelMap()
             var refracted = 0
             for (y in 0 until before.height) for (x in 0 until before.width) {
@@ -78,11 +75,7 @@ class FilterBackdropTest {
                 // Color differences exclude black lettering and neutral illumination.
                 if (kotlin.math.abs((a.red - a.blue) - (b.red - b.blue)) > .02f) refracted++
             }
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                assertTrue("Filter optics must move colored source pixels, changed=$refracted", refracted > 30)
-            } else {
-                org.junit.Assert.assertEquals("None does not move pixels when refraction depth changes", 0, refracted)
-            }
+            assertTrue("Filter optics must filter colored source pixels, changed=$refracted", refracted > 30)
         } finally { prefs.write(route, previous, false) }
     }
 }

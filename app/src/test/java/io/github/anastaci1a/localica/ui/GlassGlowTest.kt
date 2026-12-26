@@ -193,11 +193,11 @@ class GlassGlowTest {
     @Test fun frozenOpticsMatchTheAcceptedSliceOneSource() {
         val root = File("src/main/java/io/github/anastaci1a/localica/ui")
         fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-        // Pinned at accepted d72063fe4625cece1021f9d9a11fae061d071b4c, not regenerated from this candidate.
+        // Both from accepted d72063fe4625cece1021f9d9a11fae061d071b4c; the call with only its depth and tint names replaced.
         assertEquals("1be7b81ccf3d1f869658d46341661c44004b4ff216c95f12a164eb41c4811d7c", sha(File(root, "LensRenderer.kt").readBytes()))
         val source = File(root, "LiquidGlass.kt").readText()
         val start = source.indexOf("if (Build.VERSION.SDK_INT >= 33) lens.value?.effect(")
         val effect = source.substring(start, source.indexOf("\n                else if", start))
-        assertEquals("20e598e80a1ac997cfb4d02c22a9c8ceffb5f152de28344c6e71ff53ef954892", sha(effect.toByteArray()))
+        assertEquals("3ff8eff809646865ad400754c7db338e6052f04fca133c116af0c57c53e64313", sha(effect.toByteArray()))
     }
 }

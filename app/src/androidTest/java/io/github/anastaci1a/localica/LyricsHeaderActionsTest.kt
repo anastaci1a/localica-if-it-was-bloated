@@ -42,7 +42,7 @@ class LyricsHeaderActionsTest {
         lateinit var anchor: GlassAnchor
         lateinit var preparation: GlassOriginPreparation
         lateinit var backing: FrostedBackdrop
-        compose.setContent { EngineTheme(clear = true) {
+        compose.setContent { EngineTheme {
             anchor = rememberGlassAnchor()
             preparation = rememberGlassOriginPreparation()
             backing = rememberFrostedBackdrop(Unit)

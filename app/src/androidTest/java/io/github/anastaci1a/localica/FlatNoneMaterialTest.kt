@@ -126,8 +126,7 @@ class FlatNoneMaterialTest {
                     GlassPanelTheme(dark) {
                         source = rememberFrostedBackdrop(Unit)
                         val reference = flatGlassColor()
-                        val appearance = LocalGlassAppearance.current
-                        val referenceTone = GlassTone.mixed(appearance.contrast, appearance.contrastWeight, source.lightMix)
+                        val referenceTone = GlassTone.mixed(.25f, source.lightMix)
                         assertEquals(if (dark) Color(0xFF242528) else Color.White, reference)
                         Box(Modifier.size(160.dp, 420.dp).testTag("flat-stage")) {
                             // Adversarial scene must never be sampled, recorded, or blended into the fill.

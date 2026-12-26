@@ -54,8 +54,8 @@ class GlassTonePixelBufferTest {
         assertFalse(immutable.isMutable)
         assertTrue(immutable.isPremultiplied)
         assertTrue(immutable.colorSpace?.isSrgb == true)
-        val tones = listOf(GlassTone(.001f, 1f, false), GlassTone(.25f, 1.5f, true),
-            GlassTone(.5f, 2f, false), GlassTone(.5f, 2f, true))
+        val tones = listOf(GlassTone(.001f, false), GlassTone(.25f, true),
+            GlassTone(.5f, false), GlassTone(.5f, true))
         var request by mutableStateOf(Request(software.asImageBitmap(), GlassTone()))
         var published: Published? = null
         compose.setContent {

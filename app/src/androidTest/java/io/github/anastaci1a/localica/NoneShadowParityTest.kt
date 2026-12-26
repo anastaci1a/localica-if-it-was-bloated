@@ -31,7 +31,6 @@ import org.junit.Test
  * values through the same code path in both renderers, including while switching. */
 class NoneShadowParityTest {
     @get:Rule val compose = localicaComposeRule()
-    private val appearance = GlassAppearance(shadowStrength = .6f, shadowSpread = .7f)
 
     /** [tolerance] is in 8-bit levels: 0 demands identical pixels. */
     private fun outsideBodies(a: PixelMap, b: PixelMap, bodies: List<Rect>, label: String, tolerance: Int = 0) {
@@ -41,7 +40,7 @@ class NoneShadowParityTest {
         for (y in 0 until a.height) for (x in 0 until a.width) {
             if (bodies.any { it.inflate(1f).contains(Offset(x + .5f, y + .5f)) }) continue
             val p = a[x, y]; val q = b[x, y]
-            if (p.red < .97f) shadowed++
+            if (p.red < .99f) shadowed++
             val delta = maxOf(kotlin.math.abs(p.red - q.red), kotlin.math.abs(p.green - q.green), kotlin.math.abs(p.blue - q.blue))
             if (delta > (tolerance + .5f) / 255) { differing++; largest = maxOf(largest, delta); box.union(x, y) }
         }
@@ -52,7 +51,7 @@ class NoneShadowParityTest {
     @Test fun floatingPillAndPanelShadowsMatchAcrossAContinuousSwitch() {
         val runtime = GlassRendererRuntime(GlassRendererMode.Normal)
         compose.setContent { CompositionLocalProvider(LocalDensity provides Density(1f),
-            LocalGlassRendererRuntime provides runtime, LocalGlassAppearance provides appearance) { LocalicaTheme {
+            LocalGlassRendererRuntime provides runtime) { LocalicaTheme {
             val page = rememberFrostedBackdrop(Unit, dark = false)
             Box(Modifier.size(320.dp, 360.dp).testTag("stage")) {
                 Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(page)) { drawRect(Color.White) }
@@ -88,16 +87,13 @@ class NoneShadowParityTest {
         val seen = mutableMapOf<GlassRendererMode, LiftShadow>()
         val runtime = GlassRendererRuntime(GlassRendererMode.Normal)
         var lift: LiftShadow? = null
-        compose.setContent { CompositionLocalProvider(LocalGlassRendererRuntime provides runtime,
-            LocalGlassAppearance provides appearance) { LocalicaTheme { lift = rememberLiftShadow() } } }
+        compose.setContent { CompositionLocalProvider(LocalGlassRendererRuntime provides runtime) { LocalicaTheme { lift = rememberLiftShadow() } } }
         for (mode in listOf(GlassRendererMode.Normal, GlassRendererMode.FlatNone)) {
             compose.runOnIdle { runtime.request(mode) }
             compose.waitForIdle()
             seen[mode] = requireNotNull(lift)
         }
         assertEquals(seen[GlassRendererMode.Normal], seen[GlassRendererMode.FlatNone])
-        assertEquals(appearance.shadowStrength, seen.getValue(GlassRendererMode.FlatNone).strength, 1e-6f)
-        assertEquals(appearance.shadowSpread, seen.getValue(GlassRendererMode.FlatNone).spread, 1e-6f)
     }
 
     @Test fun queueDrawerEdgeShadowMatchesInNoneAndNormal() {
@@ -110,8 +106,7 @@ class NoneShadowParityTest {
         compose.setContent {
             val tables = remember { mutableSetOf<CompositionData>() }
             shadows.bind(currentComposer.compositionData, tables)
-            CompositionLocalProvider(LocalInspectionTables provides tables, LocalGlassRendererRuntime provides runtime,
-            LocalGlassAppearance provides appearance) { LocalicaTheme {
+            CompositionLocalProvider(LocalInspectionTables provides tables, LocalGlassRendererRuntime provides runtime) { LocalicaTheme {
             val source = rememberFrostedBackdrop(Unit, dark = false)
             CompositionLocalProvider(LocalFrostedBackdrop provides source, LocalSessionSelection provides remember { SessionSelection() }) {
                 BoxWithConstraints(Modifier.fillMaxSize().testTag("screen")) {

@@ -110,7 +110,7 @@ class FlatNoneHoverDragTest {
                         }, { Offset.Zero },
                             { rest.bounds }, { rest.bounds }, { 1f }, { 0f }, { 1f })
                         HoverDragCard(Modifier.size(280.dp, 160.dp).testTag("flat-drag"), frame, null,
-                            LiftShadow(1f, .6f, Color.Black), stackShadow = { 1f }) {}
+                            LiftShadow(Color.Black), stackShadow = { 1f }) {}
                     }
                 }
             }

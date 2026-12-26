@@ -71,10 +71,8 @@ class GlassPressureTest {
         assertEquals(initial.height, displayedLensBounds().height, 1f)
         compose.mainClock.autoAdvance = true
     }
-    @Test fun verticalReleaseCouplesRenderedAxesAtDefaultDamping() = axisRelease(false, 8f)
-    @Test fun verticalReleaseCouplesRenderedAxesAtHigherDamping() = axisRelease(false, 20f)
-    @Test fun horizontalReleaseCouplesRenderedAxesAtDefaultDamping() = axisRelease(true, 8f)
-    @Test fun horizontalReleaseCouplesRenderedAxesAtHigherDamping() = axisRelease(true, 20f)
+    @Test fun verticalReleaseCouplesRenderedAxes() = axisRelease(false)
+    @Test fun horizontalReleaseCouplesRenderedAxes() = axisRelease(true)
 
     @Test fun retouchAndCancelKeepThePresentedCrossContourContinuous() {
         checkRoundedContainment = true
@@ -113,9 +111,9 @@ class GlassPressureTest {
         }
     }
 
-    private fun axisRelease(horizontal: Boolean, damping: Float) {
+    private fun axisRelease(horizontal: Boolean) {
         checkRoundedContainment = true
-        pressureChoices(listOf("First", "Second", "Third"), horizontal, damping)
+        pressureChoices(listOf("First", "Second", "Third"), horizontal)
         val rest = displayedLensBounds()
         fun cross(rect: Rect) = if (horizontal) rect.height else rect.width
         fun axial(rect: Rect) = if (horizontal) rect.width else rect.height
@@ -146,7 +144,6 @@ class GlassPressureTest {
                     kotlin.math.abs(crossDelta) <= crossBudget + 1f)
                 // Include the first negative mode lobe: captured axial compression
                 // reinforces its opposite signs even while the residual remains.
-                // Starting at 96 ms also resolves the shorter high-damping excursion.
                 if (it >= 2 && kotlin.math.abs(crossDelta) > 1f && kotlin.math.abs(axialDelta) > 1f) {
                     assertTrue("Rendered axes must rebound in opposite phase: $frame", crossDelta * axialDelta < 0f)
                     phaseSamples++
@@ -154,7 +151,7 @@ class GlassPressureTest {
             }
             val travelSpan = frames.maxOf(::axial) - frames.minOf(::axial)
             val crossSpan = frames.maxOf(::cross) - frames.minOf(::cross)
-            android.util.Log.i("GlassAxisReturn", "horizontal=$horizontal damping=$damping rest=$rest held=$held travelSpan=$travelSpan crossSpan=$crossSpan frames=$frames")
+            android.util.Log.i("GlassAxisReturn", "horizontal=$horizontal rest=$rest held=$held travelSpan=$travelSpan crossSpan=$crossSpan frames=$frames")
             assertTrue("The rendered release must retain travel motion", travelSpan > 1f)
             assertTrue("The rendered release must include bounded cross motion", crossSpan > 1f)
             assertTrue("Observe a resolved opposite-phase pair", phaseSamples > 0)
@@ -185,7 +182,7 @@ class GlassPressureTest {
     private var presentationStage by mutableIntStateOf(0)
     private lateinit var pressureView: View
 
-    private fun pressureChoices(labels: List<String>, horizontal: Boolean = false, damping: Float = 8f) {
+    private fun pressureChoices(labels: List<String>, horizontal: Boolean = false) {
         horizontalChoices = horizontal
         var source: FrostedBackdrop? = null
         compose.setContent { LocalicaTheme {
@@ -198,8 +195,7 @@ class GlassPressureTest {
                 // track remain on blue, allowing a renderer-independent scan.
                 Canvas(Modifier.matchParentSize().recordFrostedBackdrop(backing)) { drawRect(Color.Red) }
                 Canvas(Modifier.matchParentSize()) { drawRect(Color.Blue) }
-                CompositionLocalProvider(LocalFrostedBackdrop provides backing,
-                    LocalGlassAppearance provides io.github.anastaci1a.localica.navigation.GlassAppearance(shapeDamping = damping)) {
+                CompositionLocalProvider(LocalFrostedBackdrop provides backing) {
                     Box(Modifier.padding(12.dp)) { GlassChoices(labels, 0, horizontal = horizontal) { } }
                 }
                 PresentationMarker { presentationStage }

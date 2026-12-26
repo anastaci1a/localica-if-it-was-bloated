@@ -73,8 +73,7 @@ class SelectorRegistrationTest {
                 sceneView = LocalView.current
                 val source = rememberFrostedBackdrop(Unit)
                 readySource = source
-                CompositionLocalProvider(LocalFrostedBackdrop provides source,
-                    LocalGlassAppearance provides LocalGlassAppearance.current.copy(blur = 0f, whiteTint = 0f, contrast = 0f)) {
+                CompositionLocalProvider(LocalFrostedBackdrop provides source) {
                     // Offset both source and consumer inside their window. The same
                     // marker must survive a different Dialog screen origin as well.
                     Box(Modifier.padding(start = 17.dp, top = 29.dp, end = 11.dp, bottom = 13.dp)) {
@@ -89,7 +88,7 @@ class SelectorRegistrationTest {
                                 drawRect(Color.Red, center - Offset(marker, marker), Size(marker * 2, marker * 2))
                             }
                             LiquidGlassSurface(Modifier.align(Alignment.Center).size(220.dp, 120.dp)
-                                .selectorDeformation({ shape }, vertical).testTag("registration-lens"), pressFeedback = false, shadow = false, body = { shape })
+                                .selectorDeformation({ shape }, vertical).testTag("registration-lens"), pressFeedback = false, shadow = false, material = GlassMaterial.Clear, body = { shape })
                             PresentationMarker { presentedStage }
                         }
                     }

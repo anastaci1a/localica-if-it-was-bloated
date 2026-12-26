@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.testTag
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /** Captions share the real slider-track inset and remain visually attached to it. */
@@ -48,12 +47,15 @@ import kotlin.math.roundToInt
     }
 }
 
+/** How far a held slider thumb or switch knob grows from its resting circle. */
+private const val ControlExpansion = 1.75f
+
 /** Keep a slider's label, track and captions one layout unit in spaced settings lists. */
 @Composable internal fun SliderPreference(label: String, value: Float, onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier, valueRange: ClosedFloatingPointRange<Float> = 0f..1f, steps: Int = 0,
-    low: String? = null, high: String? = null, description: String? = null, curve: Float = 1f) {
+    low: String? = null, high: String? = null, description: String? = null) {
     SliderPreferenceFrame(label, low, high, description) {
-        InterfaceSlider(value, onValueChange, modifier, valueRange, steps, enabled = LocalSettingsEnabled.current, curve = curve)
+        InterfaceSlider(value, onValueChange, modifier, valueRange, steps, enabled = LocalSettingsEnabled.current)
     }
 }
 
@@ -64,19 +66,17 @@ internal fun controlValue(fraction: Float, range: ClosedFloatingPointRange<Float
     return range.start + snapped * (range.endInclusive - range.start)
 }
 
-/** Track position of a stored value: position = fraction^(1/curve), so a curve above 1 gives the low end more travel. */
-internal fun sliderPosition(value: Float, range: ClosedFloatingPointRange<Float>, curve: Float): Float {
-    val fraction = ((value - range.start) / (range.endInclusive - range.start).coerceAtLeast(.001f)).coerceIn(0f, 1f)
-    return fraction.pow(1f / curve)
-}
+/** Track position of a stored value. */
+internal fun sliderPosition(value: Float, range: ClosedFloatingPointRange<Float>): Float =
+    ((value - range.start) / (range.endInclusive - range.start).coerceAtLeast(.001f)).coerceIn(0f, 1f)
 
 /** Stored value at a track position; the inverse of [sliderPosition]. */
-internal fun sliderValue(position: Float, range: ClosedFloatingPointRange<Float>, curve: Float): Float =
-    range.start + position.coerceIn(0f, 1f).pow(curve) * (range.endInclusive - range.start).coerceAtLeast(.001f)
+internal fun sliderValue(position: Float, range: ClosedFloatingPointRange<Float>): Float =
+    range.start + position.coerceIn(0f, 1f) * (range.endInclusive - range.start).coerceAtLeast(.001f)
 
 @Composable
 internal fun InterfaceSlider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier = Modifier,
-    valueRange: ClosedFloatingPointRange<Float> = 0f..1f, steps: Int = 0, enabled: Boolean = true, curve: Float = 1f) {
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f, steps: Int = 0, enabled: Boolean = true) {
     val enabledProgress by animateControlStateFloat(if (enabled) 1f else 0f, enabled, "Slider availability")
     val actualSteps = if (steps == 0 && valueRange.start == 0f && valueRange.endInclusive == 1f) 19 else steps
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -101,12 +101,11 @@ internal fun InterfaceSlider(value: Float, onValueChange: (Float) -> Unit, modif
     val currentEase by rememberUpdatedState(ease)
     // Hovering X morphs the clear lens back into the resting white circle.
     val active by animateFloatAsState(if (contact && !hovered) 1f else 0f, ease, label = "Slider contact")
-    val expansion = LocalGlassAppearance.current.controlExpansion
-    val resting = sliderPosition(value, valueRange, curve)
+    val resting = sliderPosition(value, valueRange)
     val touched = touchPreview.shown(finger ?: resting)
     // Entering X eases to the original value; leaving eases back to the finger.
     val hoverShown = if (touchPreview.owned) key(gesture) {
-        seekCancelPreview(touched, sliderPosition(original, valueRange, curve), hovered)
+        seekCancelPreview(touched, sliderPosition(original, valueRange), hovered)
     } else touched
     val shown by animateFloatAsState(if (touchPreview.active) hoverShown else resting,
         if (touchPreview.active || reduced) androidx.compose.animation.core.snap() else spring(1f, 650f), label = "Slider position")
@@ -137,7 +136,7 @@ internal fun InterfaceSlider(value: Float, onValueChange: (Float) -> Unit, modif
         pressure = glassEdgePressure(raw - raw.coerceIn(0f, 1f))
         finger = if (actualSteps > 0) magneticChoicePosition(raw.coerceIn(0f, 1f) * (actualSteps + 1)) / (actualSteps + 1) else raw.coerceIn(0f, 1f)
         val snapped = controlValue(raw, 0f..1f, actualSteps)
-        if (!hovered) change(sliderValue(snapped, valueRange, curve))
+        if (!hovered) change(sliderValue(snapped, valueRange))
         return stepOf(snapped)
     }
     fun end(cancelled: Boolean = hovered) {
@@ -158,7 +157,7 @@ internal fun InterfaceSlider(value: Float, onValueChange: (Float) -> Unit, modif
                 hovered = false
                 contact = true
                 feedback = ControlDragHaptics(haptics)
-                val initial = sliderPosition(current, valueRange, curve)
+                val initial = sliderPosition(current, valueRange)
                 val at = fraction(point.x)
                 // Touching the thumb keeps its offset; anywhere else the thumb comes to the finger.
                 val grabbed = kotlin.math.abs(at - initial) * geometry().second <= with(density) { 24.dp.toPx() }
@@ -167,7 +166,7 @@ internal fun InterfaceSlider(value: Float, onValueChange: (Float) -> Unit, modif
             }
             is SliderContact.Lock -> {
                 original = current
-                touchPreview.lock(sliderPosition(current, valueRange, curve))
+                touchPreview.lock(sliderPosition(current, valueRange))
                 val raw = fraction(point.x) + contactState[0]
                 feedback?.engage(stepOf(controlValue(raw, 0f..1f, actualSteps)))
                 layout[0]?.takeIf { it.isAttached }?.let { coordinates ->
@@ -219,7 +218,7 @@ internal fun InterfaceSlider(value: Float, onValueChange: (Float) -> Unit, modif
         setProgress { requested ->
             if (enabled) {
                 haptics.emit(ControlHaptic.Weak)
-                change(sliderValue(controlValue(sliderPosition(requested, valueRange, curve), 0f..1f, actualSteps), valueRange, curve))
+                change(sliderValue(controlValue(sliderPosition(requested, valueRange), 0f..1f, actualSteps), valueRange))
             }
             enabled
         }
@@ -239,13 +238,13 @@ internal fun InterfaceSlider(value: Float, onValueChange: (Float) -> Unit, modif
                 if (direction != 0) {
                     haptics.emit(ControlHaptic.Weak)
                     val stepSize = direction.toFloat() / (if (actualSteps > 0) actualSteps + 1 else 100)
-                    change(sliderValue(controlValue(sliderPosition(current, valueRange, curve) + stepSize, 0f..1f, actualSteps), valueRange, curve))
+                    change(sliderValue(controlValue(sliderPosition(current, valueRange) + stepSize, 0f..1f, actualSteps), valueRange))
                 }
                 direction != 0
             }
         }.focusable(enabled)) {
     fun Density.thumbBounds(controlWidth: Float): Rect {
-        val scale = 1f + (expansion - 1f) * active
+        val scale = 1f + (ControlExpansion - 1f) * active
         val baseWidth = 28.dp.toPx() * scale
         val width = baseWidth * body.value.scaleX()
         val height = 28.dp.toPx() * (1f + (scale - 1f) * 2f / 9f) * body.value.scaleY()
@@ -329,7 +328,6 @@ internal fun InterfaceSwitch(checked: Boolean, onChange: ((Boolean) -> Unit)? = 
     // A replaced/unready source cannot become a track-only lens during exit.
     val availableActive by remember(ready) { derivedStateOf { if (ready) active else 0f } }
     val body = rememberGlassBody({ position.value }, { pressure }, { if (engaged) 1f else active })
-    val expansion = LocalGlassAppearance.current.controlExpansion
     val change by rememberUpdatedState(onChange)
     val haptics by rememberUpdatedState(rememberControlHaptics())
     val parent = rememberControlScrollContext()
@@ -387,7 +385,7 @@ internal fun InterfaceSwitch(checked: Boolean, onChange: ((Boolean) -> Unit)? = 
         GlassControlScene(Modifier.matchParentSize(), horizontalPadding = 24.dp, source = source, prepare = { engaged }, geometry = {
             val fraction = position.value.coerceIn(0f, 1f)
             val shape = body.value
-            val scale = 1f + (expansion - 1f) * availableActive
+            val scale = 1f + (ControlExpansion - 1f) * availableActive
             val width = 28.dp.toPx() * scale * shape.scaleX()
             val height = 28.dp.toPx() * scale * shape.scaleY()
             val wall = direction * glassWallAffinity(fraction, 1f)

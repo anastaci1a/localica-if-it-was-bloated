@@ -11,7 +11,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import io.github.anastaci1a.localica.localicaComposeRule as createComposeRule
 import androidx.compose.ui.unit.dp
-import io.github.anastaci1a.localica.navigation.*
 import io.github.anastaci1a.localica.ui.*
 import org.junit.Assert.*
 import org.junit.Rule
@@ -23,19 +22,16 @@ class GlassReadabilityTest {
     @androidx.test.filters.SdkSuppress(minSdkVersion = 33)
     @Test fun entireGlassUsesTheBoundedCurveWithoutTintingItsForeground() {
         var lightInk by mutableStateOf(false)
-        var trim by mutableFloatStateOf(.25f)
+        var material by mutableStateOf(GlassMaterial.Regular)
         compose.setContent { LocalicaTheme {
-            CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance(blur = 0f, whiteTint = 0f,
-                shadowStrength = 0f, contrast = trim)) {
-                Box(Modifier.fillMaxSize()) {
-                    val source = rememberFrostedBackdrop(Unit, dark = lightInk)
-                    Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(source)) {
-                        repeat(5) { i -> drawRect(Color(i / 4f, i / 4f, i / 4f),
-                            Offset(size.width * i / 5, 0f), Size(size.width / 5, size.height)) }
-                    }
-                    LiquidGlassSurface(Modifier.align(Alignment.Center).fillMaxWidth().height(96.dp).testTag("tone"), source, refraction = 0f) {
-                        Canvas(Modifier.align(Alignment.TopCenter).padding(top = 12.dp).size(10.dp).testTag("ink")) { drawRect(Color.White) }
-                    }
+            Box(Modifier.fillMaxSize()) {
+                val source = rememberFrostedBackdrop(Unit, dark = lightInk)
+                Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(source)) {
+                    repeat(5) { i -> drawRect(Color(i / 4f, i / 4f, i / 4f),
+                        Offset(size.width * i / 5, 0f), Size(size.width / 5, size.height)) }
+                }
+                LiquidGlassSurface(Modifier.align(Alignment.Center).fillMaxWidth().height(96.dp).testTag("tone"), source, refraction = 0f, shadow = false, material = material) {
+                    Canvas(Modifier.align(Alignment.TopCenter).padding(top = 12.dp).size(10.dp).testTag("ink")) { drawRect(Color.White) }
                 }
             }
         } }
@@ -43,9 +39,12 @@ class GlassReadabilityTest {
             val pixels = compose.onNodeWithTag("tone").captureToImage().toPixelMap()
             return (0..4).map { pixels[(pixels.width * (it + .5f) / 5).toInt(), pixels.height / 2].red }
         }
-        for (light in listOf(false, true)) for (amount in listOf(.25f, .5f, 0f)) {
-            compose.runOnIdle { lightInk = light; trim = amount }
-            val expected = (0..4).map { GlassTone(amount, 2f, light).channel(it / 4f) }
+        for (light in listOf(false, true)) for (next in listOf(GlassMaterial.Regular, GlassMaterial.Clear)) {
+            compose.runOnIdle { lightInk = light; material = next }
+            val expected = (0..4).map { it / 4f }.map { gray ->
+                if (next == GlassMaterial.Clear) gray
+                else GlassTone(.25f, light).channel(1f - (1f - gray) * (1f - .06f) / (1f - .06f * gray))
+            }
             compose.waitUntil(10000) { ramp().zip(expected).all { (a, b) -> kotlin.math.abs(a - b) < .025f } }
             val ink = compose.onNodeWithTag("ink").captureToImage().toPixelMap()
             assertEquals("The foreground is outside the tone map", 1f, ink[ink.width / 2, ink.height / 2].red, .01f)

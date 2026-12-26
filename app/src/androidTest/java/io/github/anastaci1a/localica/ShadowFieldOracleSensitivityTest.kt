@@ -28,14 +28,14 @@ internal fun shadowCapture(width: Int = 200, height: Int = 140, generation: Long
     return PresentedCapture(image, listOf("offscreen"), 1, generation, generation, null, System.nanoTime(), offscreen = true)
 }
 internal val probeBody = RoundRect(40f, 40f, 160f, 88f, CornerRadius(24f))
-/** The whole ring field of [probeBody] at spread .5 (reach 18 px, shift 2 px) plus margin. */
+/** The whole ring field of [probeBody] (reach 20.8 px, shift 2 px) plus margin. */
 internal val probeRegion = Rect(16f, 16f, 184f, 116f)
 
 /** U12.01c red witness: every mutation below passes a mean-only probe or a max-only probe, and the full-field oracle rejects it. */
 class ShadowFieldOracleSensitivityTest {
     @get:Rule val compose = localicaComposeRule()
     private val probe = ShadowFieldProbe(listOf(probeRegion), 1f / 255)
-    private fun field(white: Boolean = false) = shadowCapture { if (white) drawRect(Color.White); glassShadows(listOf(probeBody to 1f), 1f, .5f, GlassShadowGeometry()) }
+    private fun field(white: Boolean = false) = shadowCapture { if (white) drawRect(Color.White); glassShadows(listOf(probeBody to 1f), 1f, GlassShadowGeometry()) }
     private fun edit(capture: PresentedCapture, change: (Bitmap) -> Unit): PresentedCapture {
         val bitmap = capture.image.asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, true); change(bitmap)
         return capture.copy(image = bitmap.asImageBitmap())

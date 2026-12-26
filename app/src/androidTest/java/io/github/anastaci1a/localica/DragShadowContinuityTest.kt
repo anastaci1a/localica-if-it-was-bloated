@@ -12,7 +12,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.ui.*
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -30,16 +29,14 @@ class DragShadowContinuityTest {
             state = remember { object : KeyedDragState<String, Unit>(grid, scope, { it }) {
                 override fun capturePresentation() = Unit
             }.also { it.items = entries } }
-            CompositionLocalProvider(LocalGlassAppearance provides GlassAppearance(shadowStrength = 1f, shadowSpread = 1f)) {
-                Box(Modifier.size(300.dp, 440.dp).background(Color.White).testTag("drag-shadow-scene")
-                    .onSizeChanged { state.viewportWidth = it.width; state.viewportHeight = it.height }) {
-                    LazyVerticalGrid(columns = GridCells.Fixed(1), state = grid) {
-                        items(entries, key = { it }) { Box(Modifier.fillMaxWidth().height(120.dp)) }
-                    }
-                    KeyedDragOverlay(state, true, { "Dragging $it" }, cancelBottomMargin = 80.dp) { _, _ ->
-                        // Opaque card foreground proves the X shadow is above the actual stack.
-                        Box(Modifier.fillMaxSize().background(Color.White))
-                    }
+            Box(Modifier.size(300.dp, 440.dp).background(Color.White).testTag("drag-shadow-scene")
+                .onSizeChanged { state.viewportWidth = it.width; state.viewportHeight = it.height }) {
+                LazyVerticalGrid(columns = GridCells.Fixed(1), state = grid) {
+                    items(entries, key = { it }) { Box(Modifier.fillMaxWidth().height(120.dp)) }
+                }
+                KeyedDragOverlay(state, true, { "Dragging $it" }, cancelBottomMargin = 80.dp) { _, _ ->
+                    // Opaque card foreground proves the X shadow is above the actual stack.
+                    Box(Modifier.fillMaxSize().background(Color.White))
                 }
             }
         } }
@@ -56,11 +53,11 @@ class DragShadowContinuityTest {
             compose.runOnIdle { state.move(target.center + Offset(dx*d, 0f)) }
             val image = scene.captureNativeFrame()
             val luminance = probe.sample(image)
-            assertTrue("X shadow must fall on the opaque dragged card at dx=$dx: $luminance", luminance < .97f)
+            assertTrue("X shadow must fall on the opaque dragged card at dx=$dx: $luminance", luminance < .98f)
             ShadowFrameProbe.assertSpreadEdge(image,
-                Rect(target.center.x-8*d, target.bottom+30*d, target.center.x+8*d, target.bottom+32*d),
-                Rect(target.center.x-8*d, target.bottom+32*d, target.center.x+8*d, target.bottom+34*d), .02f, "drag X")
+                Rect(target.center.x-8*d, target.bottom+19*d, target.center.x+8*d, target.bottom+21*d),
+                Rect(target.center.x-8*d, target.bottom+21*d, target.center.x+8*d, target.bottom+23*d), .02f, "drag X")
         }
-        probe.assertContinuous(.025f, "drag X over moving cards")
+        probe.assertContinuous(2f/255f, "drag X over moving cards")
     }
 }

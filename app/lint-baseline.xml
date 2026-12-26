@@ -1060,17 +1060,6 @@
     <issue
         id="LiteralUiSpacing"
         message="Use validated Spec tokens"
-        errorLine1="    val shadowInset = glassShadowInset().coerceAtLeast(12.dp)"
-        errorLine2="                                                       ~~~~~">
-        <location
-            file="src/main/java/io/github/anastaci1a/localica/ui/BrowseSortDialog.kt"
-            line="38"
-            column="56"/>
-    </issue>
-
-    <issue
-        id="LiteralUiSpacing"
-        message="Use validated Spec tokens"
         errorLine1="            HorizontalDivider(Modifier.padding(top = 8.dp), color = LocalContentColor.current.copy(alpha = .12f))"
         errorLine2="                                                     ~~~~">
         <location
@@ -1984,12 +1973,12 @@
     <issue
         id="LiteralUiSpacing"
         message="Use validated Spec tokens"
-        errorLine1="        LiquidGlassSurface(modifier, cornerRadius = 20.dp, pressFeedback = false)"
-        errorLine2="                                                    ~~~~~">
+        errorLine1="    LiquidGlassSurface(modifier, cornerRadius = 20.dp, pressFeedback = false, material = GlassMaterial.Clear)"
+        errorLine2="                                                ~~~~~">
         <location
             file="src/main/java/io/github/anastaci1a/localica/ui/GlassChoices.kt"
-            line="148"
-            column="53"/>
+            line="147"
+            column="49"/>
     </issue>
 
     <issue
@@ -2083,17 +2072,6 @@
     <issue
         id="LiteralUiSpacing"
         message="Use validated Spec tokens"
-        errorLine1="                            val extent = (4f + shadowSpread * 28f + 2f).dp.toPx()"
-        errorLine2="                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/io/github/anastaci1a/localica/ui/GlassMorph.kt"
-            line="982"
-            column="42"/>
-    </issue>
-
-    <issue
-        id="LiteralUiSpacing"
-        message="Use validated Spec tokens"
         errorLine1="                        val home = if (detached) Rect(envelope.topLeft + Offset(if (page) with(density) { 28.dp.toPx() } else 0f,"
         errorLine2="                                                                                                          ~~~~~">
         <location
@@ -2122,17 +2100,6 @@
             file="src/main/java/io/github/anastaci1a/localica/ui/GlassPopupHome.kt"
             line="186"
             column="78"/>
-    </issue>
-
-    <issue
-        id="LiteralUiSpacing"
-        message="Use validated Spec tokens"
-        errorLine1="@Composable internal fun glassShadowInset(): Dp = (6f + 28f * LocalGlassAppearance.current.shadowSpread).dp"
-        errorLine2="                                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/io/github/anastaci1a/localica/ui/GlassShadow.kt"
-            line="27"
-            column="51"/>
     </issue>
 
     <issue
@@ -5553,7 +5520,7 @@
         errorLine2="                                                           ~~~~">
         <location
             file="src/main/java/io/github/anastaci1a/localica/ui/SelectionLens.kt"
-            line="41"
+            line="39"
             column="60"/>
     </issue>
 
@@ -5564,7 +5531,7 @@
         errorLine2="                                                           ~~~~">
         <location
             file="src/main/java/io/github/anastaci1a/localica/ui/SelectionLens.kt"
-            line="47"
+            line="45"
             column="60"/>
     </issue>
 
@@ -8651,12 +8618,12 @@
     <issue
         id="NonPresetScreenLayout"
         message="Use stock screen layout slots"
-        errorLine1="            inkOverride = if (preserveAppearance) androidx.compose.ui.graphics.Color.Black else null) { Box(Modifier.matchParentSize().testTag(&quot;elastic-lens-face&quot;)) }"
-        errorLine2="                                                                                                        ~~~">
+        errorLine1="        inkOverride = if (material == GlassMaterial.Selector) androidx.compose.ui.graphics.Color.Black else null) { Box(Modifier.matchParentSize().testTag(&quot;elastic-lens-face&quot;)) }"
+        errorLine2="                                                                                                                    ~~~">
         <location
             file="src/main/java/io/github/anastaci1a/localica/ui/SelectionLens.kt"
-            line="34"
-            column="105"/>
+            line="33"
+            column="117"/>
     </issue>
 
     <issue
@@ -14841,7 +14808,7 @@
         errorLine2="                                                                   ~~~~~~~~~">
         <location
             file="src/main/java/io/github/anastaci1a/localica/ui/ConnectedSelection.kt"
-            line="296"
+            line="295"
             column="68"/>
     </issue>
 
@@ -14874,7 +14841,7 @@
         errorLine2="                                                                   ~~~~~~~~~">
         <location
             file="src/main/java/io/github/anastaci1a/localica/ui/ConnectedSelection.kt"
-            line="314"
+            line="313"
             column="68"/>
     </issue>
 

@@ -15,7 +15,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import io.github.anastaci1a.localica.localicaComposeRule as createComposeRule
 import androidx.compose.ui.unit.dp
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.ui.*
 import org.junit.Assert.*
 import org.junit.Rule
@@ -28,8 +27,7 @@ class GlassOpticsTest {
         org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 33)
         var material by mutableStateOf(true)
         lateinit var source: FrostedBackdrop
-        compose.setContent { LocalicaTheme { CompositionLocalProvider(LocalGlassAppearance provides
-            GlassAppearance(blur = 0f, whiteTint = 0f, contrast = 0f, shadowStrength = 0f)) {
+        compose.setContent { LocalicaTheme {
             source = rememberFrostedBackdrop(Unit)
             val isMaterial = material
             SideEffect { source.materialOnly = isMaterial; source.materialCorner = 0f }
@@ -40,9 +38,9 @@ class GlassOpticsTest {
                         Offset(x * size.width / 8, y * size.height / 8), Size(size.width / 8, size.height / 8))
                 }
                 LiquidGlassSurface(Modifier.fillMaxSize().testTag("sampled-material"), source,
-                    cornerRadius = 24.dp, pressFeedback = false)
+                    cornerRadius = 24.dp, pressFeedback = false, shadow = false, material = GlassMaterial.Clear)
             }
-        } } }
+        } }
         val averaged = compose.onNodeWithTag("sampled-material").captureToImage().toPixelMap()
         for (y in 3..5) for (x in 3..5) {
             val pixel = averaged[averaged.width * x / 8, averaged.height * y / 8]
@@ -63,10 +61,9 @@ class GlassOpticsTest {
 
     @androidx.test.filters.SdkSuppress(minSdkVersion = 33)
     @Test fun changingDepthBendsARecordedGridAndKeepsTheOutsideUntouched() {
-        var depth by mutableFloatStateOf(.6f)
+        var depthScale by mutableFloatStateOf(.6f / 1.35f)
         lateinit var source: FrostedBackdrop
-        compose.setContent { LocalicaTheme { CompositionLocalProvider(LocalGlassAppearance provides
-            GlassAppearance(blur = 0f, whiteTint = 0f, contrast = 0f, shadowStrength = 0f, depth = depth)) {
+        compose.setContent { LocalicaTheme {
             Box(Modifier.size(320.dp, 420.dp).testTag("optics")) {
                 source = rememberFrostedBackdrop(Unit)
                 Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(source)) {
@@ -75,18 +72,19 @@ class GlassOpticsTest {
                         drawRect(if ((x + y) % 2 == 0) Color(0xFF2A6275) else Color(0xFFE4B695), Offset(x * cell, y * cell), Size(cell, cell))
                 }
                 Column(Modifier.align(Alignment.Center), verticalArrangement = Arrangement.spacedBy(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    LiquidGlassSurface(Modifier.size(260.dp, 64.dp), source, pressFeedback = false) { Text("Curved pill", Modifier.align(Alignment.Center)) }
-                    LiquidGlassSurface(Modifier.size(96.dp), source, pressFeedback = false) { Text("Lens", Modifier.align(Alignment.Center)) }
-                    LiquidGlassSurface(Modifier.size(260.dp, 160.dp), source, cornerRadius = 24.dp, pressFeedback = false) {
+                    LiquidGlassSurface(Modifier.size(260.dp, 64.dp), source, pressFeedback = false, shadow = false, depthScale = depthScale, material = GlassMaterial.Clear) { Text("Curved pill", Modifier.align(Alignment.Center)) }
+                    LiquidGlassSurface(Modifier.size(96.dp), source, pressFeedback = false, shadow = false, depthScale = depthScale, material = GlassMaterial.Clear) { Text("Lens", Modifier.align(Alignment.Center)) }
+                    LiquidGlassSurface(Modifier.size(260.dp, 160.dp), source, cornerRadius = 24.dp, pressFeedback = false, shadow = false, depthScale = depthScale,
+                        material = GlassMaterial.Clear) {
                         Text("Panel crown", Modifier.align(Alignment.Center))
                     }
                 }
             }
-        } } }
+        } }
         val node = compose.onNodeWithTag("optics")
         if (android.os.Build.VERSION.SDK_INT < 33) compose.waitUntil(10000) { source.snapshot != null }
         val before = node.captureToImage().toPixelMap()
-        compose.runOnIdle { depth = 2f }
+        compose.runOnIdle { depthScale = 2f / 1.35f }
         val image = node.captureToImage()
         val after = image.toPixelMap()
         var changed = 0

@@ -197,7 +197,7 @@ class CompositorAdoptionTest {
             Row {
                 Box(Modifier.size(140.dp).background(Color.White).testTag("plane-field")) {
                     val plane = rememberShadowPlane()
-                    ShadowPlaneHost(plane, 1f, 1f, Modifier.fillMaxSize()) {
+                    ShadowPlaneHost(plane, 1f, Modifier.fillMaxSize()) {
                         Box(Modifier.offset(35.dp, 45.dp).size(60.dp, 35.dp)
                             .glassCaster(plane, "fading-caster", { opacity }) { RoundRect(it, CornerRadius(radius)) })
                     }
@@ -206,7 +206,7 @@ class CompositorAdoptionTest {
                     drawContent()
                     val left = 35.dp.roundToPx().toFloat(); val top = 45.dp.roundToPx().toFloat()
                     val body = RoundRect(left, top, left + 60.dp.roundToPx(), top + 35.dp.roundToPx(), CornerRadius(radius))
-                    with(cache) { draw(listOf(body to opacity), 1f, 1f) }
+                    with(cache) { draw(listOf(body to opacity), 1f) }
                 })
             }
         } }
@@ -227,16 +227,14 @@ class CompositorAdoptionTest {
         var front by mutableStateOf(0)
         val planes = mutableSetOf<ShadowPlane>()
         compose.setContent { LocalicaTheme { EngineRecord {
-            CompositionLocalProvider(LocalGlassAppearance provides io.github.anastaci1a.localica.navigation.GlassAppearance(shadowStrength = 1f)) {
-                Box(Modifier.size(260.dp, 140.dp).background(Color.White).testTag("strip")) {
-                    GlassShadowScope(Modifier.fillMaxSize()) {
-                        LocalSurfaceShadows.current?.let { planes += it }
-                        listOf(0, 1).forEach { i -> key(i) {
-                            Box(Modifier.offset((40 + 70 * i).dp, 30.dp).zIndex(if (front == i) 1f else 0f).size(110.dp, 48.dp)) {
-                                LiquidGlassSurface(Modifier.fillMaxSize()) {}
-                            }
-                        } }
-                    }
+            Box(Modifier.size(260.dp, 140.dp).background(Color.White).testTag("strip")) {
+                StrongShadowScope(Modifier.fillMaxSize()) {
+                    LocalSurfaceShadows.current?.let { planes += it }
+                    listOf(0, 1).forEach { i -> key(i) {
+                        Box(Modifier.offset((40 + 70 * i).dp, 30.dp).zIndex(if (front == i) 1f else 0f).size(110.dp, 48.dp)) {
+                            LiquidGlassSurface(Modifier.fillMaxSize()) {}
+                        }
+                    } }
                 }
             }
         } } }

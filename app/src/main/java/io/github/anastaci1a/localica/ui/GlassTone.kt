@@ -10,22 +10,16 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import io.github.anastaci1a.localica.navigation.GlassContrastWeightMax
-import io.github.anastaci1a.localica.navigation.GlassContrastWeightMin
-import kotlin.math.pow
 
-/** The trim actually applied at weight [p] (#633). Both laws have slope 1 − t·p·y^(p−1) ≥ 1 − t·p, so ordering
- * needs t·p ≤ 1; above that the trim becomes 1/p. With t ≤ .5 and p ≤ 2 the float product never exceeds 1, so
- * every setting available before #633 keeps its exact trim. glassTrim in [GlassColorShader] is the same expression. */
-internal fun effectiveGlassTrim(t: Float, p: Float): Float = if (t * p > 1f) 1f / p else t
-
-/** Ordered compression: no brightness inversion, including at maximum trim/weight.
+/** Ordered compression: no brightness inversion, including at maximum trim.
  * [lightInk] is the polarity being approached and [arrival] how far the tone has travelled to it from the opposite
  * polarity (1 = arrived). Both polarities are exact endpoints; between them the mapping is their linear mix, so a
  * polarity change can ease with an animation instead of switching in one frame. */
-internal data class GlassTone(val trim: Float = 0f, val weight: Float = 2f, val lightInk: Boolean = false, val arrival: Float = 1f,
+internal data class GlassTone(val trim: Float = 0f, val lightInk: Boolean = false, val arrival: Float = 1f,
     /** Backdrop grading (#576): an OKLab lightness shift from [BackdropGrade]. Nonzero replaces the curve above. */
     val shift: Float = 0f) {
+    /** The curve is quadratic; the shaders still take its exponent. */
+    val weight: Float get() = 2f
     /** True when this tone leaves pixels untouched. */
     val identity: Boolean get() = trim <= 0f && shift == 0f
     /** 0 is the dark-ink (lifted) endpoint and 1 the light-ink (compressed) endpoint. */
@@ -33,9 +27,8 @@ internal data class GlassTone(val trim: Float = 0f, val weight: Float = 2f, val 
     /** The tone pinned at one polarity; only these tones have prepared pixels. */
     fun endpoint(light: Boolean) = if (lightInk == light && arrival == 1f) this else copy(lightInk = light, arrival = 1f)
     private fun endpointChannel(x: Float, light: Boolean): Float {
-        val p = weight.coerceIn(GlassContrastWeightMin, GlassContrastWeightMax)
-        val t = effectiveGlassTrim(trim.coerceIn(0f, .5f), p)
-        return if (light) x - t * x.pow(p) else x + t * (1f - x).pow(p)
+        val t = trim.coerceIn(0f, .5f)
+        return if (light) x - t * (x * x) else x + t * ((1f - x) * (1f - x))
     }
     fun channel(value: Float): Float {
         val x = value.coerceIn(0f, 1f)
@@ -54,9 +47,9 @@ internal data class GlassTone(val trim: Float = 0f, val weight: Float = 2f, val 
     fun byteChannel(value: Int): Int = (channel(value / 255f) * 255f + .5f).toInt()
     companion object {
         /** A tone at any point between the dark-ink (0) and light-ink (1) endpoints. */
-        fun mixed(trim: Float, weight: Float, lightMix: Float): GlassTone {
+        fun mixed(trim: Float, lightMix: Float): GlassTone {
             val m = lightMix.coerceIn(0f, 1f)
-            return if (m >= .5f) GlassTone(trim, weight, true, m) else GlassTone(trim, weight, false, 1f - m)
+            return if (m >= .5f) GlassTone(trim, true, m) else GlassTone(trim, false, 1f - m)
         }
     }
 }
@@ -217,8 +210,7 @@ private class ToneSnapshotCompletion {
 
 /** Shared post-optics mapping, also used by the material-only average. */
 internal const val GlassColorShader = """
-    // effectiveGlassTrim (#633): weights above 1/trim limit the trim to 1/weight, so brightness never inverts.
-    float glassTrim(float3 tone) { return tone.x * tone.y > 1.0 ? 1.0 / tone.y : tone.x; }
+    float glassTrim(float3 tone) { return tone.x; }
     float3 glassColor(float3 color, float whiteTint, float3 tone) {
         float luma = clamp(dot(color, float3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
         float lifted = 1.0 - (1.0 - luma) * (1.0 - whiteTint) / max(1.0 - whiteTint * luma, 0.0001);
@@ -229,8 +221,8 @@ internal const val GlassColorShader = """
             // tone.z is the light-ink mix: 0 and 1 are the two exact polarities, between them their blend.
             float trim = glassTrim(tone);
             float3 darkEnd = 1.0 - color;
-            float3 darkWeighted = tone.y == 2.0 ? darkEnd * darkEnd : tone.y == 1.0 ? darkEnd : pow(darkEnd, float3(tone.y));
-            float3 lightWeighted = tone.y == 2.0 ? color * color : tone.y == 1.0 ? color : pow(color, float3(tone.y));
+            float3 darkWeighted = darkEnd * darkEnd;
+            float3 lightWeighted = color * color;
             color += mix(darkWeighted * trim, -lightWeighted * trim, clamp(tone.z, 0.0, 1.0));
         }
         return color;

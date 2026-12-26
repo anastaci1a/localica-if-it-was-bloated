@@ -41,7 +41,7 @@ class D46PopupOpenStripTest {
         lateinit var preparation: GlassOriginPreparation
         var window: Window? = null
         var open by mutableStateOf(false)
-        compose.setContent { EngineTheme(clear = true) {
+        compose.setContent { EngineTheme {
             val spec = LocalUiSpec.current.spec
             val owned = remember(spec) { EngineHarness(spec = spec) }
             SideEffect { harness = owned }

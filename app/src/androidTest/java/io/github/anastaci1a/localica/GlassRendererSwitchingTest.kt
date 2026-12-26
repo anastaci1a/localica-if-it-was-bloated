@@ -23,7 +23,6 @@ import androidx.compose.ui.test.*
 import io.github.anastaci1a.localica.localicaComposeRule as createComposeRule
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.navigation.GlassRendererMode
 import io.github.anastaci1a.localica.ui.*
 import java.util.concurrent.atomic.AtomicInteger
@@ -52,8 +51,7 @@ class GlassRendererSwitchingTest {
         compose.setContent {
             CompositionLocalProvider(LocalGlassRendererRuntime provides runtime) {
                 EngineTheme(reduced = true) {
-                    CompositionLocalProvider(LocalReducedMotion provides true,
-                        LocalGlassAppearance provides GlassAppearance(whiteTint = 0f, contrast = 0f, shadowStrength = 0f)) {
+                    CompositionLocalProvider(LocalReducedMotion provides true) {
                         val scene = rememberFrostedBackdrop(Unit, dark = false)
                         SideEffect { upstream = scene }
                         Box(Modifier.fillMaxSize()) {

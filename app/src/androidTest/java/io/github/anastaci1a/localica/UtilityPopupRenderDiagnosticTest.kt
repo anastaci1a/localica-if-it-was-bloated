@@ -34,7 +34,6 @@ import io.github.anastaci1a.localica.localicaComposeRule as createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.test.platform.app.InstrumentationRegistry
-import io.github.anastaci1a.localica.navigation.GlassAppearance
 import io.github.anastaci1a.localica.ui.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -60,7 +59,7 @@ class UtilityPopupRenderDiagnosticTest {
 
     private enum class Scene(val dark: Boolean) { Light(false), Dark(true), Pattern(false) }
     private var open by mutableStateOf(false)
-    private var strength by mutableFloatStateOf(GlassAppearance().shadowStrength)
+    private var strength by mutableFloatStateOf(GlassShadowStrength)
     private var pageStage by mutableIntStateOf(1)
     private lateinit var anchor: GlassAnchor
     private lateinit var group: ShadowPlane
@@ -122,7 +121,7 @@ class UtilityPopupRenderDiagnosticTest {
         report = JSONObject().put("scene", scene.name).put("api", Build.VERSION.SDK_INT)
             .put("outputRoute", if (additionalOutput != null) "additionalTestOutputDir" else "external-files")
             .put("density", compose.density.density)
-            .put("interpretation", "App-shadow-on/off pairs are intended controls for configured app shadows, including recorded backdrops. Completed thumbnail requests and endpoint quiescence establish readback readiness, not atomic native presentation. These pairs do not by themselves prove cause. Residual edges can still be material/refraction/rim, scrim or native-window effects. A bright contour is not by itself the reported straight stripe. Compare central top/bottom scans with all four corner normals. No optical fix or shadow accumulation is presumed.")
+            .put("interpretation", "App-shadow-on/off pairs are intended controls for the page's app shadows, including recorded backdrops; an open popup keeps its own. Completed thumbnail requests and endpoint quiescence establish readback readiness, not atomic native presentation. These pairs do not by themselves prove cause. Residual edges can still be material/refraction/rim, scrim or native-window effects. A bright contour is not by itself the reported straight stripe. Compare central top/bottom scans with all four corner normals. No optical fix or shadow accumulation is presumed.")
             .put("frames", records).put("closingTrace", trace).put("observedEndpointQuiescence", endpointObservations)
         compose.setContent { Fixture(scene) }
         compose.waitForIdle()
@@ -199,7 +198,7 @@ class UtilityPopupRenderDiagnosticTest {
             trace.put(stateJson().put("observation", "first-trigger-owned-frame"))
             assertTrue("Actual pill keeps its depth through handoff", abs(after.depth - before.depth) < .03f)
             assertTrue("Actual pill keeps its strain through handoff", abs(after.strain - before.strain) < .03f)
-            assertFalse("Low damping still rebounds after the window returns", anchor.contact.state.momentum.settled)
+            assertFalse("The body still rebounds after the window returns", anchor.contact.state.momentum.settled)
             // Ownership transfers before Compose disposes the Dialog on API 26.
             // Preserve the first-frame body assertions above; separately finish
             // disposal before asking the compositor to prove the window is gone.
@@ -254,8 +253,7 @@ class UtilityPopupRenderDiagnosticTest {
 
     @Composable private fun Fixture(scene: Scene) {
         LocalicaTheme {
-            val appearance = GlassAppearance(shapeDamping = 2f, shadowStrength = strength)
-            CompositionLocalProvider(LocalGlassAppearance provides appearance, LocalReducedMotion provides false,
+            CompositionLocalProvider(LocalReducedMotion provides false,
                 LocalContentColor provides if (scene.dark) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Black) {
                 val browse = rememberFrostedBackdrop(scene, dark = scene.dark)
                 val modal = rememberFrostedBackdrop(scene, dark = scene.dark)
@@ -271,7 +269,7 @@ class UtilityPopupRenderDiagnosticTest {
                     }) {
                         // Same separation as LocalicaScreen: browse excludes floating
                         // controls, modal records the complete underlying scene/group.
-                        Box(Modifier.fillMaxSize().recordFrostedBackdrop(modal).shadowPlaneHost(group, appearance.shadowStrength, appearance.shadowSpread)) {
+                        Box(Modifier.fillMaxSize().recordFrostedBackdrop(modal).shadowPlaneHost(group, strength)) {
                             Canvas(Modifier.fillMaxSize().recordFrostedBackdrop(browse)) {
                                 drawRect(when (scene) {
                                     Scene.Light -> androidx.compose.ui.graphics.Color(0xFFF4F4F6)

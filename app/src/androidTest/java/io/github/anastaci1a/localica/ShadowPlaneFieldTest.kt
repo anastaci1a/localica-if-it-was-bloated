@@ -21,17 +21,17 @@ class ShadowPlaneFieldTest {
         val node = SurfaceNode(clock, "trigger", PersistentShape(clock, ShapeTarget(listOf(probeBody), JoinPolicy.Union)), SurfaceTarget(Stratum.Floating, 1f, ShadowRole.Glass), a)
         node.transfer(b, profile); b.acknowledge(); val ownership = node.shadowOwnership as MotionFloat
         for (strength in listOf(.6f, 1f)) {
-            val reference = shadowCapture { glassShadows(listOf(probeBody to 1f), strength, .5f, GlassShadowGeometry()) }
+            val reference = shadowCapture { glassShadows(listOf(probeBody to 1f), strength, GlassShadowGeometry()) }
             var naiveWorst = 0f
             for (share in listOf(0f, .001f, .1f, .5f, .9f, .999f, 1f)) {
                 val stamp = clock.stampNow; ownership.drive(share, stamp)
                 val parts = listOf(a, b).map { it.contributionAt(node, stamp) }
-                val planes = shadowCapture { parts.filter { it > 0f }.forEach { c -> glassShadows(listOf(probeBody to c), strength, .5f, GlassShadowGeometry()) } }
+                val planes = shadowCapture { parts.filter { it > 0f }.forEach { c -> glassShadows(listOf(probeBody to c), strength, GlassShadowGeometry()) } }
                 probe.assertWithin(probe.compare(planes, reference), .008f, "strength=$strength w=$share")
                 val weights = listOf(a, b).map { node.shareAt(it, stamp) }
                 val ramps = shadowCapture { weights.filter { it > 0f }.forEach { c ->
                     drawContext.canvas.saveLayer(probeRegion.inflate(8f), Paint().apply { alpha = c })
-                    glassShadows(listOf(probeBody to 1f), strength, .5f, GlassShadowGeometry()); drawContext.canvas.restore() } }
+                    glassShadows(listOf(probeBody to 1f), strength, GlassShadowGeometry()); drawContext.canvas.restore() } }
                 naiveWorst = maxOf(naiveWorst, probe.compare(ramps, reference).maximumRgbaError)
             }
             if (strength == 1f) assertTrue("Alpha ramps must miss the oracle mid-transfer: $naiveWorst", naiveWorst > .008f)
