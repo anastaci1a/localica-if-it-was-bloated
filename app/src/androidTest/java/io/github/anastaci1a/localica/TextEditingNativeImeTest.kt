@@ -53,6 +53,7 @@ class TextEditingNativeImeTest {
         var revisionSeen = -1L
         var confirmedSeen = false
         var hostReady = false
+        compose.activityRule.scenario.onActivity { it.useAppImeWindow() }
         try {
         compose.setContent {
             CompositionLocalProvider(LocalTextEditingObservation provides { events += it }) {

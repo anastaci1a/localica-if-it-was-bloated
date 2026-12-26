@@ -38,8 +38,7 @@ class SelectorPopupClearanceTest {
 
     @Before fun configureWindowLikeTheApp() {
         compose.activityRule.scenario.onActivity {
-            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(it.window, false)
-            it.window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            it.useAppImeWindow()
         }
     }
 

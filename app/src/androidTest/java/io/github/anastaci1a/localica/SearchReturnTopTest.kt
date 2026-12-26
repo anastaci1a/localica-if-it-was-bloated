@@ -97,10 +97,7 @@ class SearchReturnTopTest {
             .associateWith { shell("settings get global $it") }
         try {
             scales.keys.forEach { shell("settings put global $it 1") }
-            compose.activityRule.scenario.onActivity {
-                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(it.window, false)
-                it.window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            }
+            compose.activityRule.scenario.onActivity { it.useAppImeWindow() }
             prepareNativeDockedKeyboard(compose, mutableListOf(), ::shell)
             block()
         } finally {

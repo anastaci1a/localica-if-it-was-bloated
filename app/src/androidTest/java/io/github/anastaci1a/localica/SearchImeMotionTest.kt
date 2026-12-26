@@ -2,7 +2,6 @@ package io.github.anastaci1a.localica
 
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.TargetBasedAnimation
@@ -22,7 +21,6 @@ import androidx.compose.ui.test.*
 import io.github.anastaci1a.localica.localicaAndroidComposeRule as createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.test.platform.app.InstrumentationRegistry
@@ -298,8 +296,7 @@ class SearchImeMotionTest {
 
     @Before fun prepareWindow() {
         compose.activityRule.scenario.onActivity {
-            WindowCompat.setDecorFitsSystemWindows(it.window, false)
-            it.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            it.useAppImeWindow()
         }
     }
 

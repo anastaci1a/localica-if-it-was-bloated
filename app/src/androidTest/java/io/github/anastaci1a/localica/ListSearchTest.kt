@@ -360,10 +360,7 @@ class ListSearchTest {
             }
         }
         try {
-            compose.activityRule.scenario.onActivity {
-                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(it.window, false)
-                it.window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            }
+            compose.activityRule.scenario.onActivity { it.useAppImeWindow() }
             shell("settings put secure $key 1")
             assertEquals("1", shell("settings get secure $key"))
             scales.keys.forEach { shell("settings put global $it 1"); assertEquals(1f, shell("settings get global $it").toFloat(), 0f) }

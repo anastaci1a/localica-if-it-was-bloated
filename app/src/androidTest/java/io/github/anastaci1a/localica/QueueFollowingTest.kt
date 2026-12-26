@@ -122,10 +122,7 @@ class QueueFollowingTest {
     @Before fun configureNativeInputWindow() {
         compose.activityRule.scenario.onActivity {
             // This search editor is in the activity, not a resize-configured popup.
-            // Match MainActivity's edge-to-edge content as well as its resize contract.
-            // A fitted test decor can consume the IME bottom while reporting it visible.
-            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(it.window, false)
-            it.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            it.useAppImeWindow()
             assertEquals("Direct search uses the production native resize contract",
                 WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
                 it.window.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)

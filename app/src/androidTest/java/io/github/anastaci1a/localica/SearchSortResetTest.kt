@@ -7,8 +7,6 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import io.github.anastaci1a.localica.localicaAndroidComposeRule as createAndroidComposeRule
 import androidx.activity.ComponentActivity
-import androidx.core.view.WindowCompat
-import android.view.WindowManager
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.anastaci1a.localica.browse.*
 import io.github.anastaci1a.localica.library.*
@@ -24,10 +22,7 @@ class SearchSortResetTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Before fun prepareWindow() {
-        compose.activityRule.scenario.onActivity {
-            WindowCompat.setDecorFitsSystemWindows(it.window, false)
-            it.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        }
+        compose.activityRule.scenario.onActivity { it.useAppImeWindow() }
     }
 
     @Test fun globalResetSurvivesResultBackRecreationAndPreferenceNotifications() = resetSearch(true)

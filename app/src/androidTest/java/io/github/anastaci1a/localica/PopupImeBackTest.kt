@@ -4,7 +4,6 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.View
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
@@ -21,7 +20,6 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
@@ -133,8 +131,7 @@ class PopupImeBackTest {
         var failure: Throwable? = null
         try {
             compose.activityRule.scenario.onActivity {
-                WindowCompat.setDecorFitsSystemWindows(it.window, false)
-                it.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                it.useAppImeWindow()
             }
             prepareNativeDockedKeyboard(compose, events, ::shell)
             compose.setContent { if (mounted) LocalicaTheme {

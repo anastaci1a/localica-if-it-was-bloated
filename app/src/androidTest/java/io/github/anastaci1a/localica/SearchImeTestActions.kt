@@ -3,6 +3,7 @@ package io.github.anastaci1a.localica
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
@@ -60,6 +61,13 @@ internal fun createSearchImeObserver(context: Context, observation: SearchImeHan
 internal fun disposeSearchImeObserver(observer: View) {
     ViewCompat.setWindowInsetsAnimationCallback(observer, null)
     ViewCompat.setOnApplyWindowInsetsListener(observer, null)
+}
+
+/** Match MainActivity's edge-to-edge content and resize contract. A fitted decor can consume the IME bottom while reporting it visible,
+ * and below API 30 a window that pans instead of resizing is never sent the keyboard's close (#1146). */
+internal fun ComponentActivity.useAppImeWindow() {
+    androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+    window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
 }
 
 /** Observe the editor's native window handoff without replacing application callbacks. */
